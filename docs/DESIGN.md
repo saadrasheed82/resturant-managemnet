@@ -144,7 +144,7 @@ All requests and responses are JSON, and every body is checked by a Zod schema. 
 **Staff (httpOnly, SameSite=Strict session cookie)**
 | Area | Endpoints (role) |
 |---|---|
-| Auth | POST /api/auth/login, POST /api/auth/logout, GET /api/auth/me; POST /api/auth/demo-login `{role}` (only when demo mode is on) |
+| Auth | POST /api/auth/login, POST /api/auth/logout, GET /api/auth/me; GET /api/auth/options (restaurant name, demo mode, demo accounts); POST /api/auth/demo-login `{username}` (only when demo mode is on; 404 otherwise) |
 | Waiter | GET /api/waiter/pending, POST /api/orders/:id/confirm, POST /api/orders/:id/reject `{reason}`, GET /api/waiter/ready, POST /api/items/:id/served, GET/POST /api/calls(/:id/done), POST /api/staff-orders `{tableId, idempotencyKey, items}` (waiter, cashier, admin) |
 | Station | GET /api/station/items (own station only), POST /api/items/:id/status `{PREPARING or READY}` |
 | Cashier | GET /api/cashier/tables, GET /api/sessions/:id/bill, POST /api/items/:id/cancel `{reason}`, POST /api/sessions/:id/discounts, POST /api/sessions/:id/pay `{method}`, GET/POST /api/cash-closing (cashier, admin) |

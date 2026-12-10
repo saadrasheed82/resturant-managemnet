@@ -32,3 +32,13 @@ Rejected options: Next.js on serverless hosting (weak support for live sockets);
 Choice: The server sends only "something changed" events, and screens re-fetch over HTTP.
 Why: The database stays the single source of truth, and a screen that missed events catches up when it reconnects.
 Rejected options: Sending full data in events (screens drift out of sync after a dropped connection).
+
+## D-8: Demo login by account, not by role (2026-12-10)
+Choice: `/api/auth/demo-login` takes a username, and the login page shows one button per demo account.
+Why: There are four station accounts (Grill, Karahi, Pizza, Drinks); a button per role could not pick which station screen to open during a demo.
+Rejected options: `{role}` as first designed.
+
+## D-9: Browser tests use the installed Google Chrome (2026-12-10)
+Choice: Playwright runs with `channel: 'chrome'` against its own database (`data/e2e.db`, ports 3100/5174).
+Why: No extra browser download is needed on this PC, and tests never touch the demo database.
+Rejected options: Playwright's bundled Chromium (about 150 MB extra download; can be added later for CI).

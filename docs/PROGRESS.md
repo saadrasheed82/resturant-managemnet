@@ -1,7 +1,7 @@
 # Progress
 
-**Phase:** 5. Implementation (M1 Setup)
-**Next step:** Staff login/logout, role guard, demo one-click login (FR-60, FR-72).
+**Phase:** 5. Implementation (M2 Core slice)
+**Next step:** M2: money helpers (`shared/money.ts`) + pricing service with unit tests.
 **Blocked / waiting on user:** Nothing.
 
 ## Plan (milestones; each ends with something that runs)
@@ -10,7 +10,7 @@ Risks: (1) Native modules on Node 26 / Windows → choose pure-JS or prebuilt pa
 ### M1 Setup
 - [x] Git repo, folder layout, pinned dependencies, lint/format, Vitest, .env.example, README
 - [x] DB schema + migrations + seed data (FR-70); `npm run db:reset` (FR-71 command part)
-- [ ] Staff login/logout, role guard, demo one-click login (FR-60, FR-72)
+- [x] Staff login/logout, role guard, demo one-click login (FR-60, FR-72)
 
 ### M2 Core slice: scan → order → confirm → station → served → paid
 - [ ] Money helpers + pricing service with unit tests (NFR-1, 2)
@@ -50,7 +50,7 @@ Risks: (1) Native modules on Node 26 / Windows → choose pure-JS or prebuilt pa
 ## Known issues
 
 ## Session log
-- 2026-12-10 (2): Design approved (D-6). Skeleton committed. DB: schema, migration `0000_init`, `openDb` (WAL, foreign keys, auto-migrate), demo seed + reset with tests; server auto-seeds an empty DB in demo mode. Added `discounts.amount` and `payments.bill_no` to match DESIGN.md.
+- 2026-12-10 (2): Design approved (D-6). Skeleton committed. DB: schema, migration `0000_init`, `openDb` (WAL, foreign keys, auto-migrate), demo seed + reset with tests; server auto-seeds an empty DB in demo mode. Added `discounts.amount` and `payments.bill_no` to match DESIGN.md. Then staff auth: signed httpOnly cookie sessions (hash stored), `requireRole` guard, rate-limited login, common error shape, login page with demo buttons, placeholder role screens; Playwright set up (D-9). M1 done. 16 unit/API + 2 e2e tests pass.
 - 2026-12-10: New project (dine-in restaurant management web app, sales demo for restaurant owners). User supplied the full spec and answered the open questions (no tax, sizes yes, small scale, confirm every new phone). Requirements approved. Wrote the plan and DESIGN.md; waiting on design approval.
 
 ## Summary of earlier work
