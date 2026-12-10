@@ -1,15 +1,15 @@
 # Progress
 
-**Phase:** 3. Design. Waiting for the user to approve DESIGN.md (gate)
-**Next step:** After design approval, M1 environment setup (git init, project skeleton, pinned deps, test runner).
-**Blocked / waiting on user:** Approval of docs/DESIGN.md.
+**Phase:** 5. Implementation (M1 Setup)
+**Next step:** Staff login/logout, role guard, demo one-click login (FR-60, FR-72).
+**Blocked / waiting on user:** Nothing.
 
 ## Plan (milestones; each ends with something that runs)
 Risks: (1) Native modules on Node 26 / Windows → choose pure-JS or prebuilt packages, verify at setup. (2) Phone browsers block autoplay sound → "Start" tap on station screen. (3) Weak restaurant Wi-Fi → idempotent orders + auto-reconnect + refetch. (4) Scope creep before the pitch → demo script (FR-73) drives priorities.
 
 ### M1 Setup
-- [ ] Git repo, folder layout, pinned dependencies, lint/format, Vitest, .env.example, README
-- [ ] DB schema + migrations + seed data (FR-70)
+- [x] Git repo, folder layout, pinned dependencies, lint/format, Vitest, .env.example, README
+- [x] DB schema + migrations + seed data (FR-70); `npm run db:reset` (FR-71 command part)
 - [ ] Staff login/logout, role guard, demo one-click login (FR-60, FR-72)
 
 ### M2 Core slice: scan → order → confirm → station → served → paid
@@ -50,6 +50,7 @@ Risks: (1) Native modules on Node 26 / Windows → choose pure-JS or prebuilt pa
 ## Known issues
 
 ## Session log
+- 2026-12-10 (2): Design approved (D-6). Skeleton committed. DB: schema, migration `0000_init`, `openDb` (WAL, foreign keys, auto-migrate), demo seed + reset with tests; server auto-seeds an empty DB in demo mode. Added `discounts.amount` and `payments.bill_no` to match DESIGN.md.
 - 2026-12-10: New project (dine-in restaurant management web app, sales demo for restaurant owners). User supplied the full spec and answered the open questions (no tax, sizes yes, small scale, confirm every new phone). Requirements approved. Wrote the plan and DESIGN.md; waiting on design approval.
 
 ## Summary of earlier work

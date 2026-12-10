@@ -12,7 +12,9 @@
     "e2e": "playwright test",
     "lint": "eslint .",
     "typecheck": "tsc",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "db:generate": "drizzle-kit generate",
+    "db:reset": "tsx server/db/seed-cli.ts"
   },
   "dependencies": {
     "@fastify/cookie": "11.1.5",

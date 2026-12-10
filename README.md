@@ -22,5 +22,11 @@ To open the customer menu from a phone, connect it to the same Wi-Fi and use the
 | `npm run e2e` | End-to-end browser tests (Playwright) |
 | `npm run lint` / `npm run typecheck` | Code checks |
 | `npm run build` then `npm start` | Production build and server |
+| `npm run db:reset` | Erase the database and load the demo restaurant (demo reset) |
+| `npm run db:generate` | Create a migration after changing `server/db/schema.ts` |
+
+## Demo data
+With `DEMO_MODE=true`, a new database is filled automatically with a demo restaurant: 4 stations, 23 menu items, tables T1–T10.
+Staff usernames: `admin`, `cashier`, `waiter`, `grill`, `karahi`, `pizza`, `drinks`. Password for all: `demo1234` (demo only).
 
 Project documents are in `docs/` (requirements, design, decisions, progress, test plan).
