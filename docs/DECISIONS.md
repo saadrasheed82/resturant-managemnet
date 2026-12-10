@@ -1,0 +1,34 @@
+# Decisions
+
+## D-1: Iterative delivery (2026-12-10)
+Choice: Build a small working slice first (QR → order → confirm → station → served → paid), then add features in short increments.
+Why: Default process; the full flow can be tried in the restaurant early and problems show up sooner.
+Rejected options: Waterfall (build everything, then test). The user did not ask for it.
+
+## D-2: Scope from user spec (2026-12-10)
+Choice: Dine-in only. No delivery, no online payments. Customers order without logging in, through a QR table token.
+Why: Stated by the user.
+Rejected options: —
+
+## D-3: Purpose is a sales demo (2026-12-10)
+Choice: Add demo data, one-click role login, demo reset and branding settings (FR-70..73, FR-57).
+Why: The user will show the app to restaurant owners to win paid work. It must be quick to show and easy to rebrand for each owner.
+Rejected options: A throwaway mockup. The real rules (server pricing, audit, idempotency) are what make the app convincing to owners and reusable later.
+
+## D-4: No tax or service charge; sizes with own price (2026-12-10)
+Choice: Bill total = items − discounts. Each item has one or more sizes, and each size has its own price. Paid extras are not in v1.
+Why: User's answers.
+
+## D-5: Every new phone's first order needs confirmation (2026-12-10)
+Choice: Devices start untrusted; staff confirming a device's first order makes it trusted.
+Why: Stops someone using a photographed QR code from adding items to a table's bill. Confirmed by the user.
+
+## D-6: Stack (2026-12-10, approved with design)
+Choice: TypeScript; Fastify + Zod; SQLite via Drizzle; Socket.IO; React + Vite + Tailwind; bcryptjs; Vitest + Playwright.
+Why: Free and well supported, with one language across the app. SQLite needs no database server, and this PC has none; Drizzle can switch to PostgreSQL for a real restaurant. Socket.IO reconnects on its own on weak networks.
+Rejected options: Next.js on serverless hosting (weak support for live sockets); PostgreSQL now (extra setup with no benefit for a demo); Prisma (heavier, with engine binaries).
+
+## D-7: Live updates by "changed" events + refetch (2026-12-10)
+Choice: The server sends only "something changed" events, and screens re-fetch over HTTP.
+Why: The database stays the single source of truth, and a screen that missed events catches up when it reconnects.
+Rejected options: Sending full data in events (screens drift out of sync after a dropped connection).

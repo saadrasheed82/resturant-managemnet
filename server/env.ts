@@ -1,0 +1,27 @@
+import 'dotenv/config';
+import { z } from 'zod';
+
+const EnvSchema = z.object({
+  PORT: z.coerce.number().int().positive().default(3000),
+  DATABASE_PATH: z.string().min(1).default('./data/restaurant.db'),
+  SESSION_SECRET: z.string().min(16, 'SESSION_SECRET must be at least 16 characters'),
+  DEMO_MODE: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+});
+
+export type Env = z.infer<typeof EnvSchema>;
+
+export function loadEnv(overrides: Record<string, string> = {}): Env {
+  const parsed = EnvSchema.safeParse({ ...process.env, ...overrides });
+  if (!parsed.success) {
+    // Fail fast at startup: a half-configured server is worse than one that refuses to start.
+    throw new Error(`Invalid environment: ${z.prettifyError(parsed.error)}`);
+  }
+  if (parsed.data.NODE_ENV === 'production' && parsed.data.SESSION_SECRET === 'change-me') {
+    throw new Error('Set a real SESSION_SECRET in production');
+  }
+  return parsed.data;
+}
