@@ -1,7 +1,7 @@
 # Progress
 
 **Phase:** 5. Implementation (M2 Core slice)
-**Next step:** M2: money helpers (`shared/money.ts`) + pricing service with unit tests.
+**Next step:** M2: customer join + menu + cart + place order, idempotent (FR-1..5).
 **Blocked / waiting on user:** Nothing.
 
 ## Plan (milestones; each ends with something that runs)
@@ -13,7 +13,7 @@ Risks: (1) Native modules on Node 26 / Windows → choose pure-JS or prebuilt pa
 - [x] Staff login/logout, role guard, demo one-click login (FR-60, FR-72)
 
 ### M2 Core slice: scan → order → confirm → station → served → paid
-- [ ] Money helpers + pricing service with unit tests (NFR-1, 2)
+- [x] Money helpers + pricing service with unit tests (NFR-1, 2)
 - [ ] Customer join + menu + cart + place order, idempotent (FR-1..5)
 - [ ] Waiter confirm/reject, device trust (FR-20, A-5)
 - [ ] Station screen: own items, Preparing → Ready (FR-30, 31)
@@ -50,6 +50,7 @@ Risks: (1) Native modules on Node 26 / Windows → choose pure-JS or prebuilt pa
 ## Known issues
 
 ## Session log
+- 2026-12-11: `shared/money.ts` (half-up rounding, line totals, discounts, `computeBill`, `formatPKR`), `shared/orders.ts` (order line input: qty 1-20, note ≤140, ≤50 lines), `server/services/pricing.ts` (`priceOrder`: menu prices + snapshots, rejects sold-out/inactive, ignores client prices). D-10: bills are recomputed from current lines. 40 unit/API tests pass; typecheck and lint clean.
 - 2026-12-10 (2): Design approved (D-6). Skeleton committed. DB: schema, migration `0000_init`, `openDb` (WAL, foreign keys, auto-migrate), demo seed + reset with tests; server auto-seeds an empty DB in demo mode. Added `discounts.amount` and `payments.bill_no` to match DESIGN.md. Then staff auth: signed httpOnly cookie sessions (hash stored), `requireRole` guard, rate-limited login, common error shape, login page with demo buttons, placeholder role screens; Playwright set up (D-9). M1 done. 16 unit/API + 2 e2e tests pass.
 - 2026-12-10: New project (dine-in restaurant management web app, sales demo for restaurant owners). User supplied the full spec and answered the open questions (no tax, sizes yes, small scale, confirm every new phone). Requirements approved. Wrote the plan and DESIGN.md; waiting on design approval.
 

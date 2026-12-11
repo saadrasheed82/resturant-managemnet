@@ -42,3 +42,8 @@ Rejected options: `{role}` as first designed.
 Choice: Playwright runs with `channel: 'chrome'` against its own database (`data/e2e.db`, ports 3100/5174).
 Why: No extra browser download is needed on this PC, and tests never touch the demo database.
 Rejected options: Playwright's bundled Chromium (about 150 MB extra download; can be added later for CI).
+
+## D-10: Bills are recomputed from current lines; stored discount amounts are a record (2026-12-11)
+Choice: `computeBill` works out every discount again from its kind and value each time a bill is shown. `discounts.amount` keeps what the discount took off when it was applied, for the audit trail. Percent discounts are a percentage of the full line total (or the bill after line discounts), capped at what is left. When there are several, the oldest is applied first.
+Why: Cancelling a line removes its discount automatically, and "10% off the bill" still means 10% if the table orders more later. The total can never go negative or out of step with the lines.
+Rejected options: Summing stored amounts (goes stale after a cancellation or a new order).
