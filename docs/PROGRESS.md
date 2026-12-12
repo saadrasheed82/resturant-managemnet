@@ -49,7 +49,7 @@ Risks: (1) Native modules on Node 26 / Windows → choose pure-JS or prebuilt pa
 
 ## Known issues
 - Not yet checked on real hardware: slow-3G load time on a phone (NFR-6), beep heard on a tablet (FR-33), reading the station screen from 2 m (NFR-10), printing a receipt and the QR sheet on paper.
-- Customers' bill shows "Regular" size names hidden by a text check (`size !== 'Regular'`); an item whose only size has another name shows that name. Cosmetic.
+- Cosmetic: screens hide a size only when it is named "Regular"; a single-size item with another size name (e.g. "2 pcs") shows it. Fine for the demo menu.
 
 ## Session log
 - 2026-12-12 (2): E2E for cashier/admin (cancel with reason, unserved warning, cash closing, audit filter, sold-out live, price change keeps bill, rebrand live, QR regenerate, staff deactivation, waiter order for table, late highlight, print layout); each e2e test starts from a demo reset. Security/quality review: fixed per-IP customer rate limits that would have capped a whole restaurant behind one Wi-Fi IP (D-11, found by new load test), customer bill no longer shows staff names (D-12), CSP upgrade-insecure-requests only in production so plain-http Wi-Fi demos load (D-13), money sums via `shared/money.ts`, `ws` advisory fixed (npm audit clean), login limit configurable (`LOGIN_LIMIT_PER_MINUTE`, default 10). README demo guide (FR-73) and restore steps; TEST_PLAN filled. Production build smoke-tested in Chrome. 81 unit/API + 8 e2e pass.
