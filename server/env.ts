@@ -4,11 +4,20 @@ import { z } from 'zod';
 /** Without DATABASE_URL the app runs on a local PGlite database in this folder (offline dev). */
 export const DEFAULT_DATABASE_URL = './data/pglite';
 
+/** An empty value (e.g. `SUPABASE_URL=` to switch a feature off) counts as not set. */
+const blankIsUnset = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((v) => (v === '' ? undefined : v), schema);
+
 const EnvSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
   // postgres://... (Supabase), or a folder path / memory:// for local PGlite (D-14).
   DATABASE_URL: z.string().min(1).default(DEFAULT_DATABASE_URL),
   BACKUP_DIR: z.string().min(1).default('./data/backups'),
+  // Live updates through Supabase Realtime (D-15). Both public values; unset = screens poll instead.
+  SUPABASE_URL: blankIsUnset(z.url().optional()),
+  SUPABASE_ANON_KEY: blankIsUnset(z.string().min(20).optional()),
+  // Vercel Cron sends it as a Bearer token to /api/cron/backup; unset = the endpoint is off.
+  CRON_SECRET: blankIsUnset(z.string().min(16).optional()),
   SESSION_SECRET: z.string().min(16, 'SESSION_SECRET must be at least 16 characters'),
   DEMO_MODE: z
     .enum(['true', 'false'])

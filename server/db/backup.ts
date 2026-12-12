@@ -1,12 +1,13 @@
-// Database backups (NFR-9). A backup is one JSON file holding every row of every table, written by
-// Postgres itself (json_agg) so types round-trip exactly. Restore loads such a file into an empty
-// copy of the schema (`npm run db:restore -- <file>`, see README). Supabase keeps its own backups
-// on paid plans; these files are the app's own, kept on the machine that runs the server.
+// Database backups (NFR-9, D-15). A backup holds every row of every table, written by Postgres itself
+// (json_agg) so types round-trip exactly. The daily backup (Vercel Cron, or a timer when the server
+// runs locally) is stored in the `backups` table, keeping the last KEEP_BACKUPS; `npm run db:backup`
+// also downloads one to a file. Restore: `npm run db:restore -- <file>` or `-- latest`.
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { getTableName, sql } from 'drizzle-orm';
 import { rowsOf, type Db } from './client.js';
-import { ALL_TABLES } from './schema.js';
+import { desc, lt } from 'drizzle-orm';
+import { ALL_TABLES, backups } from './schema.js';
 
 export const KEEP_BACKUPS = 14;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -67,7 +68,29 @@ export async function importData(db: Db, data: BackupFile): Promise<void> {
   });
 }
 
-/** Write a backup now and delete old ones beyond KEEP_BACKUPS. Returns the new file's path. */
+/** Store a backup in the backups table and drop old ones beyond KEEP_BACKUPS. Returns its id. */
+export async function backupToDb(db: Db): Promise<number> {
+  const data = await exportData(db);
+  const [row] = await db.insert(backups).values({ data }).returning({ id: backups.id });
+  const keep = await db
+    .select({ id: backups.id })
+    .from(backups)
+    .orderBy(desc(backups.id))
+    .limit(KEEP_BACKUPS);
+  const oldest = keep.at(-1)?.id;
+  if (oldest !== undefined) await db.delete(backups).where(lt(backups.id, oldest));
+  return row!.id;
+}
+
+/** Restore the newest backup from the backups table. Returns when it was taken. */
+export async function restoreLatest(db: Db): Promise<Date> {
+  const [row] = await db.select().from(backups).orderBy(desc(backups.id)).limit(1);
+  if (!row) throw new Error('No backups stored yet');
+  await importData(db, row.data as BackupFile);
+  return row.createdAt;
+}
+
+/** Write a backup file now and delete old files beyond KEEP_BACKUPS. Returns the new file's path. */
 export async function backupNow(db: Db, dir: string, now = new Date()): Promise<string> {
   const abs = resolve(dir);
   mkdirSync(abs, { recursive: true });
@@ -87,15 +110,14 @@ export async function restoreFile(db: Db, file: string): Promise<void> {
   await importData(db, JSON.parse(readFileSync(file, 'utf8')) as BackupFile);
 }
 
-/** One backup shortly after start, then one every 24 hours. */
+/** When the server runs on its own (not on Vercel): one backup shortly after start, then daily. */
 export function scheduleBackups(
   db: Db,
-  dir: string,
   log: { info: (msg: string) => void; error: (err: unknown) => void },
 ): void {
   const run = () =>
-    backupNow(db, dir).then(
-      (f) => log.info(`Database backup written: ${f}`),
+    backupToDb(db).then(
+      (id) => log.info(`Database backup stored (backups.id ${id})`),
       (err) => log.error(err),
     );
   setTimeout(run, 60_000).unref();

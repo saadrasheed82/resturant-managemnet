@@ -102,14 +102,14 @@ export async function staffRoutes(app: FastifyInstance) {
 
   app.post('/api/orders/:id/confirm', { preHandler: FLOOR }, async (req) => {
     const { tableId } = await confirmOrder(db, currentStaff(req), parseId(req));
-    app.notify.changed('orders', tableId);
+    await app.notify.changed('orders', tableId);
     return { ok: true };
   });
 
   app.post('/api/orders/:id/reject', { preHandler: FLOOR }, async (req) => {
     const { reason } = ReasonBody.parse(req.body);
     const { tableId } = await rejectOrder(db, currentStaff(req), parseId(req), reason);
-    app.notify.changed('orders', tableId);
+    await app.notify.changed('orders', tableId);
     return { ok: true };
   });
 
@@ -138,7 +138,7 @@ export async function staffRoutes(app: FastifyInstance) {
 
   app.post('/api/items/:id/served', { preHandler: FLOOR }, async (req) => {
     const { tableId } = await serveItem(db, parseId(req));
-    app.notify.changed('orders', tableId);
+    await app.notify.changed('orders', tableId);
     return { ok: true };
   });
 
@@ -167,7 +167,7 @@ export async function staffRoutes(app: FastifyInstance) {
       .set({ status: 'DONE', handledById: currentStaff(req).id, handledAt: new Date() })
       .where(and(eq(tableCalls.id, id), eq(tableCalls.status, 'OPEN')))
       .returning({ id: tableCalls.id });
-    if (done.length > 0) app.notify.changed('calls', call.tableId);
+    if (done.length > 0) await app.notify.changed('calls', call.tableId);
     return { ok: true };
   });
 
@@ -182,7 +182,7 @@ export async function staffRoutes(app: FastifyInstance) {
       body.idempotencyKey,
       body.items,
     );
-    if (placed.created) app.notify.changed('orders', placed.tableId);
+    if (placed.created) await app.notify.changed('orders', placed.tableId);
     reply.status(placed.created ? 201 : 200);
     return { orderId: placed.orderId, status: placed.status };
   });
@@ -231,7 +231,7 @@ export async function staffRoutes(app: FastifyInstance) {
   app.post('/api/items/:id/status', { preHandler: STATION }, async (req) => {
     const { status } = StationStatusBody.parse(req.body);
     const { tableId } = await advanceStationItem(db, currentStaff(req), parseId(req), status);
-    app.notify.changed('orders', tableId);
+    await app.notify.changed('orders', tableId);
     return { ok: true };
   });
 
@@ -241,21 +241,21 @@ export async function staffRoutes(app: FastifyInstance) {
   app.post('/api/items/:id/cancel', { preHandler: MONEY }, async (req) => {
     const { reason } = ReasonBody.parse(req.body);
     const { tableId } = await cancelItem(db, currentStaff(req), parseId(req), reason);
-    app.notify.changed('orders', tableId);
+    await app.notify.changed('orders', tableId);
     return { ok: true };
   });
 
   app.post('/api/sessions/:id/discounts', { preHandler: MONEY }, async (req) => {
     const body = DiscountBody.parse(req.body);
     const { tableId } = await addDiscount(db, currentStaff(req), parseId(req), body);
-    app.notify.changed('orders', tableId);
+    await app.notify.changed('orders', tableId);
     return { ok: true };
   });
 
   app.post('/api/sessions/:id/pay', { preHandler: MONEY }, async (req) => {
     const body = PayBody.parse(req.body);
     const result = await payBill(db, currentStaff(req), parseId(req), body.method, body.confirmUnserved);
-    app.notify.changed('tables', result.tableId);
+    await app.notify.changed('tables', result.tableId);
     return result;
   });
 
@@ -272,7 +272,7 @@ export async function staffRoutes(app: FastifyInstance) {
     const date = q && isIsoDate(q) ? q : today;
     if (date > today) throw conflict('That business day has not started yet.');
     const result = await closeCash(db, currentStaff(req), date, body.countedCash, body.note);
-    app.notify.changed('tables');
+    await app.notify.changed('tables');
     return result;
   });
 
@@ -287,7 +287,7 @@ export async function staffRoutes(app: FastifyInstance) {
       await tx.update(menuItems).set({ soldOut }).where(eq(menuItems.id, id));
       await audit(tx, user.id, 'menu.sold_out', 'menu_item', id, { name: item.name, soldOut });
     });
-    app.notify.everyone('menu');
+    await app.notify.everyone('menu');
     return { ok: true };
   });
 }

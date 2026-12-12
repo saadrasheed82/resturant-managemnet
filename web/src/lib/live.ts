@@ -1,8 +1,18 @@
-// Live updates (D-7): the server sends "changed"; screens re-fetch. Re-fetching also happens on
-// (re)connect and every 30 s as a safety net, so a dropped connection never leaves a screen stale.
+// Live updates (D-7, D-15): the server sends "changed" through Supabase Realtime; screens re-fetch.
+// Re-fetching also happens on (re)subscribe, when the tab becomes visible, and on a timer as a
+// safety net: every 30 s while live updates work, every 3 s while they are off or down.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { io } from 'socket.io-client';
-import { ApiError } from './api';
+import { RealtimeClient } from '@supabase/realtime-js';
+import { api, ApiError } from './api';
+
+interface LiveConfig {
+  realtime: { url: string; key: string; channels: string[] } | null;
+}
+
+const SAFETY_MS = 30_000;
+const POLL_MS = 3_000;
+/** Bursts of signals (one tap can notify several channels) cause one re-fetch, not many. */
+const THROTTLE_MS = 400;
 
 /** Calls `onChange` whenever the server reports a change (and on reconnect). */
 export function useLive(
@@ -20,30 +30,76 @@ export function useLive(
 
   useEffect(() => {
     if (!enabled) return;
-    const socket = io({
-      auth: deviceKey ? { deviceKey } : {},
-      transports: ['websocket', 'polling'],
-      reconnectionDelayMax: 5000,
-    });
+    let stopped = false;
+    let client: RealtimeClient | null = null;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    let pending: ReturnType<typeof setTimeout> | undefined;
+    let last = 0;
+
+    const fire = () => {
+      if (stopped) return;
+      const wait = last + THROTTLE_MS - Date.now();
+      if (wait <= 0) {
+        last = Date.now();
+        cb.current();
+      } else if (!pending) {
+        pending = setTimeout(() => {
+          pending = undefined;
+          last = Date.now();
+          if (!stopped) cb.current();
+        }, wait);
+      }
+    };
+    const every = (ms: number) => {
+      clearInterval(timer);
+      timer = setInterval(fire, ms);
+    };
+
     if (initial) cb.current();
-    let first = true;
-    socket.on('connect', () => {
-      setConnected(true);
-      if (!first) cb.current();
-      first = false;
-    });
-    socket.on('disconnect', () => setConnected(false));
-    socket.on('connect_error', () => setConnected(false));
-    socket.on('changed', () => cb.current());
-    const timer = setInterval(() => cb.current(), 30_000);
+    every(POLL_MS);
+
+    void api<LiveConfig>('/api/live', { deviceKey })
+      .then((cfg) => {
+        if (stopped || !cfg.realtime) return; // live updates off: keep polling
+        client = new RealtimeClient(`${cfg.realtime.url}/realtime/v1`, {
+          params: { apikey: cfg.realtime.key },
+        });
+        const up = new Set<string>();
+        for (const name of cfg.realtime.channels) {
+          let wasUp = false;
+          client
+            .channel(name)
+            .on('broadcast', { event: 'changed' }, fire)
+            .subscribe((status) => {
+              if (stopped) return;
+              if (status === 'SUBSCRIBED') {
+                up.add(name);
+                if (wasUp) fire(); // reconnected: catch up on anything missed
+                wasUp = true;
+              } else {
+                up.delete(name);
+              }
+              const allUp = up.size === cfg.realtime!.channels.length;
+              setConnected(allUp);
+              every(allUp ? SAFETY_MS : POLL_MS);
+            });
+        }
+      })
+      .catch(() => {
+        // Unknown device or logged out: the screen's own requests will show that. Keep polling.
+      });
+
     const onVisible = () => {
-      if (document.visibilityState === 'visible') cb.current();
+      if (document.visibilityState === 'visible') fire();
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
+      stopped = true;
       clearInterval(timer);
+      clearTimeout(pending);
       document.removeEventListener('visibilitychange', onVisible);
-      socket.close();
+      void client?.removeAllChannels();
+      client?.disconnect();
     };
   }, [enabled, deviceKey, initial]);
 

@@ -144,7 +144,7 @@ export async function publicRoutes(app: FastifyInstance) {
     const d = await device(req);
     const body = PlaceOrderBody.parse(req.body);
     const placed = await placeCustomerOrder(db, d, body.idempotencyKey, body.items);
-    if (placed.created) app.notify.changed('orders', placed.tableId);
+    if (placed.created) await app.notify.changed('orders', placed.tableId);
     reply.status(placed.created ? 201 : 200);
     return { orderId: placed.orderId, status: placed.status };
   });
@@ -152,7 +152,7 @@ export async function publicRoutes(app: FastifyInstance) {
   app.post('/api/public/orders/:id/cancel', { config: limit(20) }, async (req) => {
     const d = await device(req);
     const { tableId } = await cancelOwnOrder(db, d, parseId(req));
-    app.notify.changed('orders', tableId);
+    await app.notify.changed('orders', tableId);
     return { ok: true };
   });
 
@@ -167,7 +167,7 @@ export async function publicRoutes(app: FastifyInstance) {
       .values({ tableId: d.tableId, sessionId, type })
       .onConflictDoNothing()
       .returning({ id: tableCalls.id });
-    if (added.length > 0) app.notify.changed('calls', d.tableId);
+    if (added.length > 0) await app.notify.changed('calls', d.tableId);
     return { ok: true };
   });
 
@@ -184,7 +184,7 @@ export async function publicRoutes(app: FastifyInstance) {
       .onConflictDoNothing()
       .returning({ id: feedback.id });
     if (added.length === 0) throw conflict('Thank you, feedback for this visit was already sent.');
-    app.notify.changed('tables');
+    await app.notify.changed('tables');
     return { ok: true };
   });
 }

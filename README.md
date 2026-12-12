@@ -26,7 +26,9 @@ To open the customer menu from a phone, connect it to the same Wi-Fi and use the
 | `npm run build` then `npm start` | Production build and server |
 | `npm run db:reset` | Erase the database and load the demo restaurant (demo reset) |
 | `npm run db:backup` | Write a database backup now (the server also writes one daily) |
-| `npm run db:restore -- <file>` | Replace everything in the database with a backup file |
+| `npm run db:restore -- <file or latest>` | Replace everything in the database with a backup |
+| `npm run db:migrate` | Apply pending database migrations (the Vercel build does this) |
+| `npm run vercel-build` | What Vercel runs: build, migrate, package into `.vercel/output` |
 | `npm run db:generate` | Create a migration after changing `server/db/schema.ts` |
 
 ## Demo data
@@ -54,6 +56,23 @@ Staff usernames: `admin`, `cashier`, `waiter`, `grill`, `karahi`, `pizza`, `drin
 **After the meeting:** Admin → Settings → **Reset demo data** (or `npm run db:reset`).
 
 ## Backups and restore (NFR-9)
-The server writes a backup to `data/backups/` (or `BACKUP_DIR`) one minute after starting and then every 24 hours, keeping the last 14. `npm run db:backup` writes one immediately. A backup is one JSON file with every row of every table.
+Every day at 04:30 (Karachi) Vercel Cron makes the app store a backup of all data in its `backups` table, keeping the last 14. When the server runs locally (`npm start`) it does the same on a timer. `npm run db:backup` also downloads a backup file to `data/backups/`.
 
-To restore: stop the server, run `npm run db:restore -- data/backups/restaurant-<date>.json` (it replaces everything in the database `DATABASE_URL` points at), start the server. The automated test `server/realtime.test.ts` ("a backup restores into an empty database...") checks a full backup and restore. Supabase also keeps its own daily backups on paid plans.
+To restore: `npm run db:restore -- latest` (newest stored backup) or `npm run db:restore -- data/backups/restaurant-<date>.json`. Either replaces everything in the database `DATABASE_URL` points at; open screens catch up by themselves.
+
+## Deploy on Vercel (D-15)
+The repository is ready for Vercel: `vercel.json` runs `npm run vercel-build`, which builds the web app, applies database migrations and packages the API as a Vercel Function in the Mumbai region (next to the Supabase database).
+
+1. In the Vercel project, **Settings → Environment Variables** (Production), add:
+
+   | Name | Value |
+   |---|---|
+   | `DATABASE_URL` | Supabase **Transaction pooler** URI (Connect button, port **6543**), password filled in, `#` written as `%23` |
+   | `SESSION_SECRET` | a long random string (`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`), not the one in your local .env |
+   | `SUPABASE_URL` | `https://<project-ref>.supabase.co` |
+   | `SUPABASE_ANON_KEY` | the project's publishable key (`sb_publishable_...`) |
+   | `CRON_SECRET` | another long random string (used by the daily backup) |
+   | `DEMO_MODE` | `true` for a sales demo (one-click logins, demo reset), otherwise `false` |
+
+2. **Settings → Build and Deployment**: leave Framework Preset, Build Command and Output Directory on their defaults; `vercel.json` overrides them.
+3. Redeploy (Deployments → ⋯ → Redeploy). Open the site, log in, place an order: staff screens update within a second.

@@ -13,7 +13,6 @@ export default defineConfig({
     host: true, // reachable from a phone on the same Wi-Fi during demos
     proxy: {
       '/api': `http://localhost:${apiPort}`,
-      '/socket.io': { target: `http://localhost:${apiPort}`, ws: true },
     },
   },
 });

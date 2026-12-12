@@ -1,8 +1,9 @@
 // Shared test setup: an app on a fresh in-memory database filled with the demo data.
 import type { PGlite } from '@electric-sql/pglite';
-import { buildApp } from '../app.js';
+import { buildApp, type AppOptions } from '../app.js';
 import { loadEnv } from '../env.js';
-import { openDb, wrapPglite, type Db } from '../db/client.js';
+import { openDb, type Db } from '../db/client.js';
+import { wrapPglite } from '../db/pglite.js';
 import { seedDemo, DEMO_PASSWORD } from '../db/seed.js';
 
 // Starting Postgres (PGlite) and migrating takes seconds; cloning a ready one takes a fraction of
@@ -25,15 +26,19 @@ export async function testDb(seeded = true): Promise<Db> {
   return wrapPglite((await client.clone()) as PGlite);
 }
 
-export async function testApp(overrides: Record<string, string> = {}) {
+export async function testApp(overrides: Record<string, string> = {}, opts: AppOptions = {}) {
   const db = await testDb();
   const env = loadEnv({
     NODE_ENV: 'test',
     SESSION_SECRET: 'test-secret-1234567890',
     DEMO_MODE: 'true',
+    // Never take these from a developer's .env: tests must not talk to Supabase.
+    SUPABASE_URL: '',
+    SUPABASE_ANON_KEY: '',
+    CRON_SECRET: '',
     ...overrides,
   });
-  const app = await buildApp(env, db);
+  const app = await buildApp(env, db, opts);
   return { app, db };
 }
 

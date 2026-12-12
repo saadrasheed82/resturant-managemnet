@@ -13,5 +13,5 @@ if (env.DEMO_MODE && (await isEmpty(db))) {
 }
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../dist/web');
 const app = await buildApp(env, db, { webRoot });
-if (env.NODE_ENV !== 'test') scheduleBackups(db, env.BACKUP_DIR, app.log); // NFR-9
+if (env.NODE_ENV !== 'test') scheduleBackups(db, app.log); // NFR-9
 await app.listen({ port: env.PORT, host: '0.0.0.0' });

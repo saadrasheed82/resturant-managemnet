@@ -1,8 +1,8 @@
 # Progress
 
-**Phase:** 3. Design (customer screens restyle; gate: waiting for approval). Deployment (phase 8) is still waiting too.
-**Next step:** If the user approves the customer visual design in docs/DESIGN.md ("Customer screens: visual design"), build it, keeping e2e selectors working, then QA screenshots on phone width.
-**Blocked / waiting on user:** Approval of the customer screens design; approval and hosting choice for deployment.
+**Phase:** 8. Deployment on Vercel (code ready; waiting for the user's Vercel environment variables). Customer screens restyle design still waiting for approval.
+**Next step:** User adds the Vercel environment variables (README "Deploy on Vercel") and redeploys; then check the live site (login, order, live update, cron). Then, if the user approves the customer visual design in docs/DESIGN.md ("Customer screens: visual design"), build it, keeping e2e selectors working, then QA screenshots on phone width.
+**Blocked / waiting on user:** Vercel environment variables (DATABASE_URL with transaction pooler port 6543, SESSION_SECRET, SUPABASE_URL, SUPABASE_ANON_KEY, CRON_SECRET, DEMO_MODE); approval of the customer screens design; approval and hosting choice for deployment.
 
 ## Plan (milestones; each ends with something that runs)
 Risks: (1) Native modules on Node 26 / Windows → choose pure-JS or prebuilt packages, verify at setup. (2) Phone browsers block autoplay sound → "Start" tap on station screen. (3) Weak restaurant Wi-Fi → idempotent orders + auto-reconnect + refetch. (4) Scope creep before the pitch → demo script (FR-73) drives priorities.
@@ -45,7 +45,8 @@ Risks: (1) Native modules on Node 26 / Windows → choose pure-JS or prebuilt pa
 - [x] Visual polish pass, demo reset (FR-71), demo guide (FR-73)
 - [x] Testing phase: TEST_PLAN filled, edge cases
 - [x] Security & quality review
-- [ ] Deploy to a demo host (needs approval)
+- [x] Vercel-ready build (D-15): static + one function in bom1, Supabase Realtime, cron backups
+- [ ] Live on Vercel (needs env vars in the Vercel project)
 
 ### Database on Supabase (user request, 2026-12-12, D-14)
 - [x] PostgreSQL schema + migration, RLS on all tables; applied to Supabase project "resturant" via MCP
@@ -63,6 +64,7 @@ Risks: (1) Native modules on Node 26 / Windows → choose pure-JS or prebuilt pa
 - Cosmetic: screens hide a size only when it is named "Regular"; a single-size item with another size name (e.g. "2 pcs") shows it. Fine for the demo menu.
 
 ## Session log
+- 2026-12-12 (6): Vercel showed 404 (output was in dist/web) and the app's server design (Socket.IO, timers, disk) cannot run on Vercel. User: Vercel only, no other host (saved to memory, D-15). Rebuilt for Vercel: Build Output API via `npm run vercel-build` (vercel.json): static web app, API bundled by esbuild into one function (`server/vercel.ts`, bom1), SPA routing, helmet headers on pages, daily cron. Socket.IO replaced by Supabase Realtime broadcast with HMAC channel names from `GET /api/live`; 3 s polling fallback. Backups stored in a new `backups` table (migration 0001, applied to Supabase by `db:migrate`), `/api/cron/backup` with CRON_SECRET, `db:restore -- latest`. Migrations run at build. Checks: 91 unit/API + 8 e2e pass; local Vercel simulation of the bundled function on the transaction pooler (cold start 227 ms, SPA routes, login, roles, order, Realtime message received); Chrome with Realtime: new order on the waiter screen in 0.7 s, no CSP blocks. Demo data reset afterwards.
 - 2026-12-12 (5): User added DATABASE_URL; it failed because the password's `#` was not percent-encoded (URL fragment). Encoded it in .env; `openDb` now explains this mistake. `db:reset` loaded the demo into Supabase (migration correctly skipped). Smoke test on Supabase with real concurrency: two phones at once → one visit; same key ×5 → one order; three confirms at once → one 200; two tables paid at once + a double tap → bills 1, 2 and one 409. Server started on Supabase (health, logins, menu OK). 85 unit/API pass.
 - 2026-12-12 (4): User asked to move the database to their Supabase project via the Supabase MCP and chose the full switch. SQLite → PostgreSQL (D-14): pg schema with RLS on every table, migration `0000_init` applied to Supabase project "resturant" (ap-south-1) through the MCP plus the Drizzle bookkeeping row; postgres.js for Supabase, PGlite for tests/e2e/offline dev (`DATABASE_URL` unset → `data/pglite`). All services/routes async; status changes lock their rows, visit opening locks the table, idempotent orders lock the device, bill numbers and cash closing use advisory locks; unique-violation check now Postgres 23505. Backups are JSON exports with `npm run db:restore`. Tests clone a seeded PGlite template per worker. 85 unit/API + 8 e2e pass; typecheck, lint, build clean. Supabase advisors: only expected INFO (RLS no policy, unindexed FKs at demo scale) plus a WARN on `public.rls_auto_enable()` which the app did not create; left for the user.
 - 2026-12-12 (3): Installed the anatomy, awwwards and jury skills. User asked to restyle the app's customer screens to an award-site standard. Wrote the proposed visual design (three concepts, picked "phone as order pad") into DESIGN.md; waiting for approval before building.

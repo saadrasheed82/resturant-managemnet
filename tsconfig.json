@@ -17,5 +17,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["server", "shared", "web/src", "tests", "*.ts"]
+  "include": ["server", "shared", "web/src", "tests", "scripts", "*.ts"]
 }

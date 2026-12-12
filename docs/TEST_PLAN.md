@@ -51,7 +51,7 @@ Test files: API/unit tests in `server/**/*.test.ts` and `shared/*.test.ts` (Vite
 | NFR-4 | `seed.test.ts`, admin: tokens ≥128 bits; device keys 128-bit | Pass | 2026-12-12 |
 | NFR-5 | `load.test.ts`: one phone spamming gets 429, a neighbour on the same IP is not blocked (D-11) | Pass | 2026-12-12 |
 | NFR-6 | Production build: JS 150 KB gzipped, CSS 7 KB. Slow-3G timing on a real phone | Not run (needs a phone) | |
-| NFR-7 | `realtime.test.ts`; E2E live updates; client re-fetches on reconnect, on tab focus, and every 30 s | Pass | 2026-12-12 |
+| NFR-7 | `realtime.test.ts` (who is signalled, secret channels, broadcast payload, CSP); E2E with 3 s polling; Chrome check with Supabase Realtime: 0.7 s order → waiter screen | Pass | 2026-12-12 |
 | NFR-8 | `load.test.ts`: 15 tables order at once (with double taps) while 10 staff screens refresh: no errors, no duplicates, < 5 s | Pass | 2026-12-12 |
-| NFR-9 | `realtime.test.ts` backup restores into an empty database (types, JSON, ids continue); restore steps in README | Pass | 2026-12-12 |
+| NFR-9 | `realtime.test.ts`: file backup restores into an empty database (types, JSON, ids continue); daily backups kept in the database (14) and restored with `latest`; cron endpoint needs CRON_SECRET | Pass | 2026-12-12 |
 | NFR-10 | Design: item names 36 px bold, white on dark, red ring when late. Reading from 2 m on a real screen | Not run (needs the screen) | |

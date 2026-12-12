@@ -8,12 +8,12 @@
 | Server | Node.js + Fastify | Fast, simple, built-in request validation |
 | Validation | Zod (shared between server and web) | One definition of each request shape; the server rejects anything malformed |
 | Database | PostgreSQL on Supabase through Drizzle ORM (D-14); PGlite (in-process Postgres) for tests and offline dev | Hosted, backed up, reachable from an online demo. Row Level Security on every table blocks Supabase's public API; only the server connects |
-| Live updates | Socket.IO | Pushes changes to screens within a second and reconnects on its own on weak Wi-Fi/mobile data |
+| Live updates | Supabase Realtime broadcast (D-15) | Pushes "changed" to screens within a second on Vercel, which cannot hold WebSockets; screens poll every 3 s if it is down |
 | Web app | React + Vite + Tailwind CSS | Quick to build a polished, mobile-first UI; one app holds all role screens |
 | Passwords | bcryptjs (pure JavaScript) | Safe hashing with nothing to compile on Windows |
 | QR codes | `qrcode` package | Generates printable codes in the browser/server |
 | Tests | Vitest (logic + API), Playwright (end-to-end flows) | Standard, free, fast |
-| Hosting (later, phase 8) | One small Node host with a persistent disk (options compared at release) | One process serves the API, sockets and the web app |
+| Hosting | Vercel only (D-15): static web app on the CDN, the API as one Node.js function in bom1 (Mumbai) | User requirement; next to the Supabase database |
 
 Exact library versions are pinned at setup (phase 4) after checking the current releases.
 
@@ -35,16 +35,16 @@ flowchart LR
   C -- HTTPS JSON + device key --> API
   W & S & K & A -- HTTPS JSON + session cookie --> API
   API[Fastify API<br/>validation, pricing, permissions, audit] --> DB[(PostgreSQL on Supabase via Drizzle)]
-  API -- "changed" events --> IO[Socket.IO rooms]
+  API -- "changed" broadcast --> IO[Supabase Realtime channels]
   IO -. push .-> C & W & S & K & A
 classDef s fill:#eef
 ```
 
-**How live updates work:** after any change, the server sends a small "something changed" event to the affected rooms (`session:<id>`, `station:<id>`, `waiters`, `cashiers`, `admins`). Screens then re-fetch their data over normal HTTP. The database stays the only source of truth. A screen that missed events, for example after its connection dropped, simply re-fetches when it reconnects.
+**How live updates work:** after any change, the server broadcasts a small "something changed" message through Supabase Realtime to the affected channels: staff, the table's phones, or all (D-15). Screens then re-fetch their data over normal HTTP. The database stays the only source of truth. A screen that missed events, for example after its connection dropped, simply re-fetches when it reconnects.
 
 **Folder layout (single repository):**
 ```
-server/   API routes, services (pricing, orders, billing), db schema, seed, sockets
+server/   API routes, services (pricing, orders, billing), db schema, seed, live updates, vercel.ts entry
 web/      React app: customer/, waiter/, station/, cashier/, admin/, shared components
 shared/   Zod schemas, enums, money helpers used by both
 tests/    end-to-end (Playwright)
@@ -151,7 +151,7 @@ All requests and responses are JSON, and every body is checked by a Zod schema. 
 | Admin | CRUD /api/admin/{categories, items, sizes, stations, tables, staff}; POST /api/admin/tables/:id/regenerate-qr; PATCH /api/admin/settings; GET /api/admin/reports/daily?date=; GET /api/admin/audit?filters; GET /api/admin/feedback; POST /api/admin/demo-reset (demo mode only) |
 | Sold-out | POST /api/items/:id/sold-out `{soldOut}` (cashier, admin) |
 
-**Socket.IO:** customers join `session:<id>` after authenticating with their device key; staff join rooms by role, and station staff join their own station's room only. The only event is `changed { scope }`, after which the client re-fetches.
+**Live channels:** `GET /api/live` returns the Supabase Realtime channel names a client may subscribe to: a phone (valid device key) gets its table's channel and the all channel, staff (valid session) get the staff channel and the all channel. Names are HMACs of SESSION_SECRET, so they cannot be guessed. The only event is `changed { scope }`, after which the client re-fetches. `GET /api/cron/backup` (Bearer CRON_SECRET) stores the daily backup.
 
 ## Screens and flows
 
@@ -205,7 +205,7 @@ sequenceDiagram
 | FR-1, 12, A-2..A-5 | Table session and phone rules; device table |
 | FR-2..4, 59, NFR-1, 2 | Pricing service, item_size, order_item snapshots, money rules |
 | FR-5 | Duplicate-order protection |
-| FR-6, 9, 21, 22, 30–33, NFR-7 | Statuses, Socket.IO rooms, station/waiter screens |
+| FR-6, 9, 21, 22, 30–33, NFR-7 | Statuses, Supabase Realtime channels, station/waiter screens |
 | FR-7, 20, 41, 42, 56 | State machine, permissions, audit in transaction |
 | FR-40–45, 55 | payment, discount, cash_closing, business_date |
 | FR-50–58 | Admin endpoints and screens |

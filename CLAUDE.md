@@ -10,7 +10,8 @@ After each finished task, update docs/PROGRESS.md.
 - Run (dev): `npm run dev` (API :3000 + Vite :5173)
 - Test: `npm test` (Vitest); `npm run e2e` (Playwright)
 - Lint/types: `npm run lint`, `npm run typecheck`
-- Build/prod: `npm run build` then `npm start`
+- Build/prod: `npm run build` then `npm start` (local); Vercel runs `npm run vercel-build`
+- Hosting: Vercel ONLY, never anything else (user requirement, D-15). No long-running server features (WebSockets, timers, local disk) on the production path.
 
 ## Conventions
 - Money is integer PKR; all money maths goes through `shared/money.ts`.

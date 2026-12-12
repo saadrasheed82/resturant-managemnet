@@ -278,6 +278,16 @@ export const auditLog = pgTable(
   (t) => [index('audit_at').on(t.at)],
 ).enableRLS();
 
+/**
+ * Daily snapshots of every other table (NFR-9, D-15). Not part of ALL_TABLES: a demo reset or a
+ * restore leaves the backups in place.
+ */
+export const backups = pgTable('backups', {
+  id: id(),
+  createdAt: createdAt(),
+  data: jsonb('data').notNull(),
+}).enableRLS();
+
 /** Every table, children before parents (reverse it to insert parents first). */
 export const ALL_TABLES = [
   auditLog,

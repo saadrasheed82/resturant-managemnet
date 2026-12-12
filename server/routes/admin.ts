@@ -76,7 +76,7 @@ export async function adminRoutes(app: FastifyInstance, opts: { demoMode: boolea
       await audit(tx, user.id, 'category.save', 'category', row!.id, body);
       return row!.id;
     });
-    app.notify.everyone('menu');
+    await app.notify.everyone('menu');
     return { id };
   });
 
@@ -93,7 +93,7 @@ export async function adminRoutes(app: FastifyInstance, opts: { demoMode: boolea
       if (r.length === 0) throw notFound('Category not found');
       await audit(tx, user.id, 'category.save', 'category', id, body);
     });
-    app.notify.everyone('menu');
+    await app.notify.everyone('menu');
     return { ok: true };
   });
 
@@ -105,7 +105,7 @@ export async function adminRoutes(app: FastifyInstance, opts: { demoMode: boolea
       await audit(tx, user.id, 'station.save', 'station', row!.id, body);
       return row!.id;
     });
-    app.notify.changed('menu');
+    await app.notify.changed('menu');
     return { id };
   });
 
@@ -118,7 +118,7 @@ export async function adminRoutes(app: FastifyInstance, opts: { demoMode: boolea
       if (r.length === 0) throw notFound('Station not found');
       await audit(tx, user.id, 'station.save', 'station', id, body);
     });
-    app.notify.changed('menu');
+    await app.notify.changed('menu');
     return { ok: true };
   });
 
@@ -144,7 +144,7 @@ export async function adminRoutes(app: FastifyInstance, opts: { demoMode: boolea
       await audit(tx, user.id, 'menu.create', 'menu_item', row!.id, { name: item.name, sizes });
       return row!.id;
     });
-    app.notify.everyone('menu');
+    await app.notify.everyone('menu');
     return { id };
   });
 
@@ -189,7 +189,7 @@ export async function adminRoutes(app: FastifyInstance, opts: { demoMode: boolea
       }
       await audit(tx, user.id, 'menu.update', 'menu_item', id, { name: item.name, active: item.active });
     });
-    app.notify.everyone('menu');
+    await app.notify.everyone('menu');
     return { ok: true };
   });
 
@@ -218,7 +218,7 @@ export async function adminRoutes(app: FastifyInstance, opts: { demoMode: boolea
       await audit(tx, user.id, 'table.save', 'table', row!.id, body);
       return row!.id;
     });
-    app.notify.changed('tables');
+    await app.notify.changed('tables');
     return { id };
   });
 
@@ -235,7 +235,7 @@ export async function adminRoutes(app: FastifyInstance, opts: { demoMode: boolea
       if (r.length === 0) throw notFound('Table not found');
       await audit(tx, user.id, 'table.save', 'table', id, body);
     });
-    app.notify.changed('tables');
+    await app.notify.changed('tables');
     return { ok: true };
   });
 
@@ -362,7 +362,7 @@ export async function adminRoutes(app: FastifyInstance, opts: { demoMode: boolea
       await tx.update(settings).set(body).where(eq(settings.id, 1));
       await audit(tx, user.id, 'settings.update', 'settings', 1, body);
     });
-    app.notify.everyone('settings');
+    await app.notify.everyone('settings');
     return { ok: true };
   });
 
@@ -423,7 +423,7 @@ export async function adminRoutes(app: FastifyInstance, opts: { demoMode: boolea
     if (!opts.demoMode) throw notFound();
     // Matches a fresh install afterwards, so no audit row; also logs everyone out.
     await seedDemo(db);
-    app.notify.everyone('all');
+    await app.notify.everyone('all');
     reply.clearCookie('sid', { path: '/' });
     return { ok: true };
   });
