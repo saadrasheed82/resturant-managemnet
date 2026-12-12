@@ -57,15 +57,17 @@ export function MenuAdmin() {
                           type="checkbox"
                           aria-label={`${i.name} sold out`}
                           checked={i.soldOut}
-                          onChange={(e) =>
+                          onChange={(e) => {
+                            const soldOut = e.target.checked;
+                            // Show the change at once; the reload afterwards corrects it if the save failed.
+                            menu.setData({
+                              ...m,
+                              items: m.items.map((x) => (x.id === i.id ? { ...x, soldOut } : x)),
+                            });
                             void act
-                              .run(() =>
-                                api(`/api/menu-items/${i.id}/sold-out`, {
-                                  body: { soldOut: e.target.checked },
-                                }),
-                              )
-                              .then(reload)
-                          }
+                              .run(() => api(`/api/menu-items/${i.id}/sold-out`, { body: { soldOut } }))
+                              .then(reload);
+                          }}
                         />
                         Sold out
                       </label>

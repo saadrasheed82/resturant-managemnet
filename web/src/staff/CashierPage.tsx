@@ -581,13 +581,16 @@ export function SoldOut() {
                       aria-label={`${i.name} sold out`}
                       checked={i.soldOut}
                       disabled={act.busy}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        const soldOut = e.target.checked;
+                        menu.setData({
+                          ...menu.data!,
+                          items: menu.data!.items.map((x) => (x.id === i.id ? { ...x, soldOut } : x)),
+                        });
                         void act
-                          .run(() =>
-                            api(`/api/menu-items/${i.id}/sold-out`, { body: { soldOut: e.target.checked } }),
-                          )
-                          .then(() => menu.reload())
-                      }
+                          .run(() => api(`/api/menu-items/${i.id}/sold-out`, { body: { soldOut } }))
+                          .then(() => menu.reload());
+                      }}
                     />
                     Sold out
                   </label>
