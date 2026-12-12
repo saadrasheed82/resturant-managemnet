@@ -1,56 +1,62 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AuthProvider, RequireRole } from './staff/auth';
 import { LoginPage } from './staff/LoginPage';
-import { StaffLayout } from './staff/StaffLayout';
-
-// Role screens are placeholders until M2 fills them in.
-const Placeholder = ({ title }: { title: string }) => (
-  <StaffLayout title={title}>
-    <p className="text-stone-500">Coming in the next milestone.</p>
-  </StaffLayout>
-);
+import { WaiterPage } from './staff/WaiterPage';
+import { StationPage } from './staff/StationPage';
+import { CashierPage } from './staff/CashierPage';
+import { AdminPage } from './admin/AdminPage';
+import { CustomerApp } from './customer/CustomerApp';
 
 export function App() {
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route
-            path="/waiter"
-            element={
-              <RequireRole roles={['WAITER', 'ADMIN']}>
-                <Placeholder title="Waiter" />
-              </RequireRole>
-            }
-          />
-          <Route
-            path="/station"
-            element={
-              <RequireRole roles={['STATION']}>
-                <Placeholder title="Station" />
-              </RequireRole>
-            }
-          />
-          <Route
-            path="/cashier"
-            element={
-              <RequireRole roles={['CASHIER', 'ADMIN']}>
-                <Placeholder title="Cashier" />
-              </RequireRole>
-            }
-          />
-          <Route
-            path="/admin"
-            element={
-              <RequireRole roles={['ADMIN']}>
-                <Placeholder title="Admin" />
-              </RequireRole>
-            }
-          />
-          <Route path="*" element={<Navigate to="/login" replace />} />
-        </Routes>
-      </AuthProvider>
+      <Routes>
+        {/* Customers: no login, no staff session check. */}
+        <Route path="/t/:token" element={<CustomerApp />} />
+        <Route
+          path="*"
+          element={
+            <AuthProvider>
+              <Routes>
+                <Route path="/login" element={<LoginPage />} />
+                <Route
+                  path="/waiter"
+                  element={
+                    <RequireRole roles={['WAITER', 'CASHIER', 'ADMIN']}>
+                      <WaiterPage />
+                    </RequireRole>
+                  }
+                />
+                <Route
+                  path="/station"
+                  element={
+                    <RequireRole roles={['STATION']}>
+                      <StationPage />
+                    </RequireRole>
+                  }
+                />
+                <Route
+                  path="/cashier"
+                  element={
+                    <RequireRole roles={['CASHIER', 'ADMIN']}>
+                      <CashierPage />
+                    </RequireRole>
+                  }
+                />
+                <Route
+                  path="/admin"
+                  element={
+                    <RequireRole roles={['ADMIN']}>
+                      <AdminPage />
+                    </RequireRole>
+                  }
+                />
+                <Route path="*" element={<Navigate to="/login" replace />} />
+              </Routes>
+            </AuthProvider>
+          }
+        />
+      </Routes>
     </BrowserRouter>
   );
 }

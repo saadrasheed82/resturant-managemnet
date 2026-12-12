@@ -25,5 +25,5 @@ test('demo mode offers one-click logins for each role', async ({ page }) => {
   await page.goto('/login');
   await page.getByRole('button', { name: /Grill/ }).click();
   await expect(page).toHaveURL(/\/station$/);
-  await expect(page.getByText('Grill', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Grill / BBQ' })).toBeVisible();
 });
