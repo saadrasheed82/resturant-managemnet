@@ -1,11 +1,9 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
-import { AuthProvider, RequireRole } from './staff/auth';
-import { LoginPage } from './staff/LoginPage';
-import { WaiterPage } from './staff/WaiterPage';
-import { StationPage } from './staff/StationPage';
-import { CashierPage } from './staff/CashierPage';
-import { AdminPage } from './admin/AdminPage';
+import { lazy, Suspense } from 'react';
+import { BrowserRouter, Route, Routes } from 'react-router';
 import { CustomerApp } from './customer/CustomerApp';
+
+// Staff screens are a separate download; customer phones on weak Wi-Fi only fetch their own screens.
+const StaffApp = lazy(() => import('./staff/StaffApp'));
 
 export function App() {
   return (
@@ -16,44 +14,9 @@ export function App() {
         <Route
           path="*"
           element={
-            <AuthProvider>
-              <Routes>
-                <Route path="/login" element={<LoginPage />} />
-                <Route
-                  path="/waiter"
-                  element={
-                    <RequireRole roles={['WAITER', 'CASHIER', 'ADMIN']}>
-                      <WaiterPage />
-                    </RequireRole>
-                  }
-                />
-                <Route
-                  path="/station"
-                  element={
-                    <RequireRole roles={['STATION']}>
-                      <StationPage />
-                    </RequireRole>
-                  }
-                />
-                <Route
-                  path="/cashier"
-                  element={
-                    <RequireRole roles={['CASHIER', 'ADMIN']}>
-                      <CashierPage />
-                    </RequireRole>
-                  }
-                />
-                <Route
-                  path="/admin"
-                  element={
-                    <RequireRole roles={['ADMIN']}>
-                      <AdminPage />
-                    </RequireRole>
-                  }
-                />
-                <Route path="*" element={<Navigate to="/login" replace />} />
-              </Routes>
-            </AuthProvider>
+            <Suspense fallback={<p className="p-8 text-center text-stone-500">Loading…</p>}>
+              <StaffApp />
+            </Suspense>
           }
         />
       </Routes>

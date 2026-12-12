@@ -183,7 +183,7 @@ test('waiter orders for a table; late items turn red on the station; the bill pr
   await expect(card).toBeVisible();
   await expect(card).not.toHaveAttribute('data-late');
   await grill.getByRole('button', { name: /Start \(turn on sound\)/ }).click();
-  await expect(grill.getByText('🔔 Sound on')).toBeVisible();
+  await expect(grill.getByText('Sound on')).toBeVisible();
   await expect(card).toHaveAttribute('data-late', 'true', { timeout: 80_000 });
   await expect(grill.getByText(/1 late/)).toBeVisible();
 

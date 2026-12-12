@@ -2,7 +2,7 @@
 // still prices the order itself and ignores anything the phone says about prices (FR-4).
 import { useEffect, useState } from 'react';
 import { lineTotal, sum } from '../../../shared/money';
-import { MAX_LINES, MAX_NOTE, MAX_QTY } from '../../../shared/orders';
+import { MAX_LINES, MAX_NOTE, MAX_QTY } from '../../../shared/limits';
 import type { MenuView } from '../../../shared/views';
 
 export { MAX_LINES, MAX_NOTE, MAX_QTY };

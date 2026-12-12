@@ -212,3 +212,81 @@ sequenceDiagram
 | FR-70–73 | Seed script, demo-login, demo-reset, settings.demo_mode |
 
 **Approved by user:** yes (2026-12-10)
+
+## Customer screens: visual design (proposed 2026-12-12, waiting for approval)
+
+Scope: the customer phone screens only (menu, size picker, cart, my orders, bill, thank-you/feedback, invalid code, loading). Staff screens keep their current look. `MenuBrowser` and `QtyStepper` are shared with the waiter's "order for a table" tab, so they get the new look there too; the waiter layout around them stays as it is.
+
+### Brief
+- Who sees it: diners at a table in a Pakistani dine-in restaurant, on their own phone, often a cheap Android on weak Wi-Fi, often in a dim room at night.
+- Job: order without waiting for a waiter, see what is happening to the food, see the bill. Second job: impress restaurant owners during the sales pitch.
+- Constraints: white-label (each owner sets name, logo and accent colour, FR-57), so the idea must come from the product, not from one restaurant. Menu loads in under 3 s on slow 3G (NFR-6). Existing e2e selectors (button names, texts, test ids) must keep working.
+
+### Concepts considered
+| | Idea | Anchor | Signature | O / F / Fe / P (P lower is better) |
+|---|---|---|---|---|
+| A. Material | The phone is the waiter's order pad. Your cart is a chit being written; placing the order tears it off and it goes to the kitchen rail, where it gets stamped as the food moves on | Restaurants here run on handwritten chits and kitchen order tickets; this app replaces exactly that paper | "Place order" tears the chit along its perforation and it flies to My orders, where it hangs on the rail and collects stamps | 4 / 5 / 4 / 2 |
+| B. Place | Painted dhaba / truck-art menu boards | Pakistani street signage | menu items painted on as you scroll | 3 / 2 / 3 / 2 (clashes with fine-dining owners and with their own brand colour) |
+| C. Formal | The table number is the identity: one giant numeral that fills with colour as your food gets ready | the table QR is the only thing that identifies a diner | table number fills as items progress | 4 / 4 / 5 / 3 |
+
+**Pick A**: it fits best (the app literally replaces the paper chit), it survives rebranding, and it gives rules for every screen. From C we take the giant table number in the header, which is also the first thing a waiter writes on a chit.
+
+### Concept card
+```
+Idea:        Your phone is the order pad: write a chit, tear it off, watch it on the kitchen rail.
+Metaphor:    a restaurant's paper trail: menu card, order chit, kitchen ticket rail, printed receipt.
+Signature:   tear-off. "Place order" tears the chit at the perforation and sends it up to My orders,
+             where it hangs from the rail and gets stamped: Waiting, Confirmed, Preparing, Ready, Served.
+Emotion:     calm and sure: "they've got my order".
+Motion verb: tear, slide and stamp. Paper slides in and settles; stamps land with a short press.
+Screenshot:  the rail: two chits hanging, one stamped READY in the restaurant's colour, giant table number above.
+```
+
+### Art direction
+- **Palette** (dark table, white paper; the accent belongs to each restaurant):
+  - `table` #15130F: ground, like a dark wooden table at night; easy on the eyes in a dim room.
+  - `paper` #FFFFFF: menu, chits and receipt.
+  - `ink` #141414: text on paper. `muted` #5F5B55: secondary text on paper (AA, about 6.5:1).
+  - `line` rgba(20,20,20,.14): hairlines, dotted price leaders, perforations.
+  - `accent`: the restaurant's colour from Settings (default #B45309). Used only for the main action, the cart count and stamps. Text on it is chosen automatically, white or black, whichever passes contrast, so any colour an owner picks stays readable.
+- **Type** (self-hosted, Latin subset, about 60 KB in total):
+  - Schibsted Grotesk (Google, OFL): restaurant name, item names, body. Warm, solid, readable on cheap screens.
+  - Martian Mono (Google, OFL): everything a printer or a waiter's pen would put on paper: prices, quantities, table number, stamps, receipt lines. Tabular figures.
+  - Caveat (Google, OFL), only for the customer's own notes ("less spicy") on the chit, as if the waiter wrote them. The browser only downloads it when a note is on screen.
+  - Scale for 390 px: table number 4.5 rem mono, view titles 1.75 rem, item names 1.0625 rem, body 1 rem, meta 0.8125 rem. Display tracking -0.03 em.
+- **Grid**: one column, 20 px side margins, everything hangs from two lines: the left margin and the price column on the right. Above 640 px the paper stays 560 px wide, centred on the table colour.
+- **Shape**: paper has square corners plus its edge (perforated top on chits, zigzag bottom on the receipt). Buttons are fully round (pills). No other radii, no card shadows except one soft shadow under paper.
+- **Motion** (CSS and the Web Animations API, no animation library, to keep the slow-3G budget): one ease, cubic-bezier(.2,.7,.2,1); small things 160 ms, paper 420 ms. Switching tabs uses the browser's View Transitions where available (paper slides between views instead of a hard cut). Reduced motion: no tear, no slides, instant state changes, everything visible.
+- **Idle**: the screen is still at rest on purpose (it sits on a restaurant table, battery matters). The one living thing is real information: an item that is Preparing shows a slow ticking dot.
+- **Emoji removed** everywhere on these screens (they look cheap and render differently on every phone); replaced by small line icons drawn in SVG and by type.
+
+### Screens (phone, 390 px)
+```
+HEADER (on table colour)           MENU (paper sheet)                 CART = the chit
+┌──────────────────────────┐       ┌──────────────────────────┐       ┌ ┄ ┄ ┄ perforation ┄ ┄ ┄ ┐
+│ [logo] Lahori Dera       │       │ BBQ  Karahi  Pizza  ...  │◀sticky│ CHIT · TABLE T3          │
+│                   TABLE  │       │──────────────────────────│       │ 2 × Chicken Tikka   1,300│
+│                     T3   │◀mono  │ BBQ                      │       │     less spicy  ◀Caveat  │
+│ (Call waiter)(Req. bill) │       │ Chicken Tikka ....  650 ⊕│       │ 1 × Mint Margarita    350│
+└──────────────────────────┘       │ smoky, 4 pcs             │       │ [− 2 +] [note…]     [×]  │
+                                   │ Seekh Kebab ....... 550 ⊕│       │ ─────────────────────────│
+                                   │ Malai Boti   SOLD OUT    │       │ TOTAL           Rs 1,650 │
+                                   └──────────────────────────┘       │ (   Place order · 1,650 )│
+                                                                      └──────────────────────────┘
+MY ORDERS = the rail                BILL = printed receipt            THANK YOU / INVALID CODE
+═════════ rail ═════════            ┌──────────────────────────┐       receipt with a PAID stamp,
+ ┌ chit #12 ─────────┐               │ LAHORI DERA · TABLE T3   │       five drawn stars, Google link.
+ │ 2 × Tikka   READY │◀stamp         │ 2 Chicken Tikka   1,300  │       Invalid code: a chit stamped
+ │ 1 × Lassi   PREP. │               │ Discount 10% · late −165 │       VOID with one line of help.
+ └───────────────────┘               │ TOTAL          Rs 1,485  │       Loading: a blank chit
+ ┌ chit #13 ──────────┐              └/\/\/\/\/\/\/\/\/\/\/\/\/\┘       printing in.
+ │ WAITING FOR WAITER │ (Cancel)
+ └────────────────────┘
+BOTTOM BAR: Menu · Cart (count) · My orders · Bill   (text + line icons, current tab underlined)
+```
+
+### Genericness check
+A generic model would land on: white rounded cards with soft shadows, a coloured header, emoji category chips, coloured status pills. Changed: cards became paper with real edges on a dark table; status pills became stamps; prices are set like a menu card with dotted leaders; emoji became type and line icons; the header leads with the table number rather than a coloured banner.
+
+### Award-site parts deliberately left out
+No loader, no WebGL, no smooth-scroll library, no custom cursor: this is an app used one-handed at a table on slow Wi-Fi. The craft goes into type, paper, the tear-off and the stamps.

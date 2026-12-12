@@ -140,11 +140,11 @@ function TableCard({
         <div className="flex items-center gap-2">
           <input
             aria-label="Table label"
-            className="w-24 rounded border border-stone-300 px-2 py-1 font-bold"
+            className="w-24 font-bold"
             value={label}
             onChange={(e) => setLabel(e.target.value)}
           />
-          {table.open && <span className="rounded bg-emerald-100 px-2 text-xs text-emerald-800">In use</span>}
+          {table.open && <span className="rounded bg-zest px-2.5 py-0.5 text-xs text-ink">In use</span>}
           {label !== table.label && (
             <Button
               className="!px-3 !py-1 text-sm"
@@ -169,7 +169,7 @@ function TableCard({
         )}
         <div className="flex flex-wrap justify-between gap-2 text-sm">
           <button
-            className="text-red-700 hover:underline disabled:opacity-50"
+            className="text-[#b42318] underline-offset-4 hover:underline disabled:opacity-50"
             disabled={busy}
             onClick={() => {
               if (confirm(`Make a new code for table ${table.label}? The printed code will stop working.`))

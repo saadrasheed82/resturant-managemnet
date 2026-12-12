@@ -1,10 +1,9 @@
 // Order input shared by the customer cart, the waiter's order screen and the API.
 // Only ids, quantities and notes: prices never come from the client (FR-4).
 import { z } from 'zod';
+import { MAX_LINES, MAX_NOTE, MAX_QTY } from './limits.js';
 
-export const MAX_QTY = 20;
-export const MAX_LINES = 50;
-export const MAX_NOTE = 140;
+export { MAX_LINES, MAX_NOTE, MAX_QTY };
 
 export const orderLineInput = z.object({
   sizeId: z.number().int().positive(),

@@ -1,1 +1,623 @@
 @import 'tailwindcss';
+
+/* Self-hosted fonts (customer screens). Latin subset; Hand only downloads when a note is shown. */
+@font-face {
+  font-family: 'Grotesk';
+  src: url('/fonts/grotesk-400_900-normal.woff2') format('woff2');
+  font-weight: 400 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Mono';
+  src: url('/fonts/mono-400_700-normal.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Hand';
+  src: url('/fonts/hand-500-normal.woff2') format('woff2');
+  font-weight: 500;
+  font-display: swap;
+}
+
+/* ---------- Order-pad design system (docs/DESIGN.md, "Customer screens: visual design") ---------- */
+:root {
+  --table: #15130f;
+  --table-2: #201d18;
+  --on-table: #f2eee8;
+  --on-table-muted: #aaa49b;
+  --paper: #ffffff;
+  --ink: #141414;
+  --muted: #5f5b55;
+  --line: rgba(20, 20, 20, 0.14);
+  --void: #b42318;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --t-small: 160ms;
+  --t-paper: 420ms;
+}
+
+.pad,
+.pad-sheet {
+  font-family: 'Grotesk', ui-sans-serif, system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+.pad {
+  background: var(--table);
+  color: var(--on-table);
+}
+.pad ::selection {
+  background: var(--accent);
+  color: var(--on-accent, #fff);
+}
+.pad :focus-visible,
+.pad-sheet :focus-visible {
+  outline: 2px solid var(--accent-ink, var(--accent));
+  outline-offset: 2px;
+}
+.pad .on-table :focus-visible,
+.pad.on-table :focus-visible {
+  outline-color: var(--on-table);
+}
+
+.mono {
+  font-family: 'Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+.hand {
+  font-family: 'Hand', cursive;
+}
+/* Prices never break between "Rs" and the amount. */
+.price {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+/* The note field shows focus with its own underline, like a pen on the line. */
+.pad .note-input:focus-visible {
+  outline: none;
+}
+.display {
+  letter-spacing: -0.03em;
+  line-height: 0.95;
+}
+
+/* Paper: square, white, with one soft shadow. drop-shadow so masked edges keep it. */
+.paper-shadow {
+  filter: drop-shadow(0 18px 22px rgba(0, 0, 0, 0.45)) drop-shadow(0 1px 0 rgba(0, 0, 0, 0.3));
+}
+.paper {
+  background: var(--paper);
+  color: var(--ink);
+}
+/* Perforated top edge (chits, sheets). */
+.perf-top {
+  --r: 5px;
+  padding-top: calc(var(--r) + 14px);
+  mask:
+    radial-gradient(var(--r) at 50% 0, #0000 97%, #000) 50% 0 / calc(var(--r) * 3) calc(var(--r) * 2) repeat-x,
+    linear-gradient(#000 0 0) 0 calc(var(--r) * 2) / 100% 100% no-repeat;
+}
+/* Zigzag torn bottom edge (receipt). */
+.zigzag-bottom {
+  --z: 9px;
+  padding-bottom: calc(var(--z) + 18px);
+  mask:
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% 100% / calc(var(--z) * 2)
+      var(--z) repeat-x,
+    linear-gradient(#000 0 0) 0 0 / 100% calc(100% - var(--z) + 1px) no-repeat;
+}
+/* A hole punch line where the chit was torn. */
+.perf-line {
+  background-image: radial-gradient(circle, var(--line) 1.4px, transparent 1.6px);
+  background-size: 9px 4px;
+  background-repeat: repeat-x;
+  height: 4px;
+}
+
+/* Dotted leader between a dish name and its price, like a printed menu. */
+.leader {
+  flex: 1 1 1.5rem;
+  min-width: 1rem;
+  margin: 0 0.4rem 0.3em;
+  border-bottom: 2px dotted var(--line);
+  align-self: flex-end;
+}
+
+/* Stamps: item and order status, sold out, paid, void. */
+.stamp {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  font-family: 'Mono', ui-monospace, monospace;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1;
+  white-space: nowrap;
+  padding: 0.3rem 0.45rem 0.28rem;
+  border: 1.5px solid currentColor;
+  rotate: var(--tilt, -2deg);
+  animation: stamp-land 320ms var(--ease) both;
+}
+.stamp-big {
+  font-size: 1.125rem;
+  padding: 0.45rem 0.7rem;
+  border-width: 2.5px;
+  letter-spacing: 0.08em;
+}
+.stamp[data-s='AWAITING'] {
+  color: var(--muted);
+  border-style: dashed;
+}
+.stamp[data-s='NEW'] {
+  color: var(--ink);
+}
+.stamp[data-s='PREPARING'] {
+  color: var(--accent-ink, var(--accent));
+}
+.stamp[data-s='READY'] {
+  color: var(--on-accent, #fff);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.stamp[data-s='SERVED'] {
+  color: var(--muted);
+  border-color: var(--line);
+}
+.stamp[data-s='CANCELLED'],
+.stamp[data-s='VOID'] {
+  color: var(--void);
+}
+.stamp[data-s='CANCELLED'] > span {
+  text-decoration: line-through;
+}
+.stamp[data-s='PAID'] {
+  color: var(--accent-ink, var(--accent));
+}
+.stamp[data-s='SOLD'] {
+  color: var(--muted);
+}
+/* The one thing alive at rest: food that is being cooked. */
+.tick {
+  width: 0.45em;
+  height: 0.45em;
+  border-radius: 50%;
+  background: currentColor;
+  animation: tick 1.6s steps(2, jump-none) infinite;
+}
+
+/* Pills: the only rounded shape. Press feels like a stamp going down. */
+.pill {
+  border-radius: 999px;
+  transition:
+    transform var(--t-small) var(--ease),
+    background-color var(--t-small) var(--ease),
+    border-color var(--t-small) var(--ease),
+    box-shadow var(--t-small) var(--ease);
+}
+.pill:active:not(:disabled) {
+  transform: scale(0.96);
+}
+.btn-accent {
+  background: var(--accent);
+  color: var(--on-accent, #fff);
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.18);
+}
+@media (hover: hover) {
+  .btn-accent:hover:not(:disabled) {
+    box-shadow:
+      inset 0 -3px 0 rgba(0, 0, 0, 0.18),
+      0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent);
+    transform: translateY(-1px);
+  }
+}
+.btn-accent:disabled {
+  opacity: 0.45;
+}
+/* Round "+" on a dish: the plus turns a quarter like a pen cap clicking. */
+.add-btn {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 999px;
+  border: 1.5px solid var(--ink);
+  color: var(--ink);
+  background: var(--paper);
+  transition:
+    transform var(--t-small) var(--ease),
+    background-color var(--t-small) var(--ease),
+    color var(--t-small) var(--ease);
+}
+.add-btn svg {
+  transition: rotate var(--t-paper) var(--ease);
+}
+@media (hover: hover) {
+  .add-btn:hover {
+    background: var(--ink);
+    color: var(--paper);
+  }
+  .add-btn:hover svg {
+    rotate: 90deg;
+  }
+}
+.add-btn:active {
+  transform: scale(0.9);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent, #fff);
+}
+
+/* Category tabs: mono labels, an ink bar slides under the current one. */
+.cat-tab {
+  position: relative;
+  padding: 0.85rem 0.15rem 0.75rem;
+  color: var(--muted);
+  transition: color var(--t-small) var(--ease);
+}
+.cat-tab::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--ink);
+  scale: 0 1;
+  transform-origin: left;
+  transition: scale var(--t-paper) var(--ease);
+}
+.cat-tab[aria-current='true'] {
+  color: var(--ink);
+}
+.cat-tab[aria-current='true']::after,
+.cat-tab:hover::after {
+  scale: 1 1;
+}
+.cat-tab:hover:not([aria-current='true'])::after {
+  background: var(--line);
+}
+
+/* Bottom bar tabs. */
+.nav-tab {
+  color: var(--on-table-muted);
+  transition: color var(--t-small) var(--ease);
+}
+.nav-tab::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 28%;
+  right: 28%;
+  height: 3px;
+  background: var(--accent);
+  scale: 0 1;
+  transition: scale var(--t-paper) var(--ease);
+}
+.nav-tab[aria-current='page'] {
+  color: var(--on-table);
+}
+.nav-tab[aria-current='page']::before {
+  scale: 1 1;
+}
+@media (hover: hover) {
+  .nav-tab:hover {
+    color: var(--on-table);
+  }
+}
+.nav-tab svg {
+  transition: translate var(--t-small) var(--ease);
+}
+.nav-tab:active svg {
+  translate: 0 2px;
+}
+.count-bump {
+  animation: bump 360ms var(--ease);
+}
+
+/* Header call buttons on the dark table. */
+.call-btn {
+  border: 1.5px solid rgba(242, 238, 232, 0.35);
+  color: var(--on-table);
+}
+@media (hover: hover) {
+  .call-btn:hover:not(:disabled) {
+    border-color: var(--on-table);
+    background: rgba(242, 238, 232, 0.08);
+  }
+}
+.call-btn[data-done='true'] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+/* Paper arriving: slides down and settles (chits on the rail, receipt printing). */
+.slide-in {
+  animation: slide-in var(--t-paper) var(--ease) both;
+  animation-delay: calc(var(--i, 0) * 50ms);
+}
+.print-in {
+  animation: print-in 700ms var(--ease) both;
+}
+.sheet-in {
+  animation: sheet-in var(--t-paper) var(--ease) both;
+}
+.fade-in {
+  animation: fade-in var(--t-paper) var(--ease) both;
+}
+.toast-in {
+  animation: toast-in 260ms var(--ease) both;
+}
+
+/* The kitchen rail the chits hang from. */
+.rail {
+  height: 10px;
+  border-radius: 5px;
+  background: linear-gradient(#77726a, #3a3731 55%, #26231f);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.5);
+}
+.clip {
+  width: 34px;
+  height: 18px;
+  margin: -6px auto 0;
+  border-radius: 0 0 4px 4px;
+  background: linear-gradient(#9b958b, #5b574f);
+  box-shadow: 0 2px 2px rgba(0, 0, 0, 0.35);
+}
+
+@keyframes stamp-land {
+  from {
+    opacity: 0;
+    scale: 1.7;
+  }
+  60% {
+    opacity: 1;
+    scale: 0.94;
+  }
+  to {
+    scale: 1;
+  }
+}
+@keyframes tick {
+  to {
+    opacity: 0.2;
+  }
+}
+@keyframes bump {
+  40% {
+    scale: 1.35;
+  }
+}
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    translate: 0 -28px;
+    rotate: -1.5deg;
+  }
+}
+@keyframes print-in {
+  from {
+    clip-path: inset(0 0 100% 0);
+    translate: 0 -12px;
+  }
+  to {
+    clip-path: inset(0 0 -40px 0);
+  }
+}
+@keyframes sheet-in {
+  from {
+    translate: 0 100%;
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    translate: 0 -12px;
+  }
+}
+
+/* Switching tabs: the paper slides across instead of a hard cut (View Transitions, where supported). */
+::view-transition-old(pad-main) {
+  animation: vt-out 220ms var(--ease) both;
+}
+::view-transition-new(pad-main) {
+  animation: vt-in var(--t-paper) var(--ease) both;
+}
+html[data-dir='back']::view-transition-old(pad-main) {
+  animation-name: vt-out-back;
+}
+html[data-dir='back']::view-transition-new(pad-main) {
+  animation-name: vt-in-back;
+}
+@keyframes vt-out {
+  to {
+    opacity: 0;
+    translate: -24px 0;
+  }
+}
+@keyframes vt-in {
+  from {
+    opacity: 0;
+    translate: 40px 0;
+  }
+}
+@keyframes vt-out-back {
+  to {
+    opacity: 0;
+    translate: 24px 0;
+  }
+}
+@keyframes vt-in-back {
+  from {
+    opacity: 0;
+    translate: -40px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pad *,
+  .pad *::before,
+  .pad *::after,
+  .pad-sheet,
+  .pad-sheet *,
+  .stamp,
+  .slide-in,
+  .print-in {
+    animation: none !important;
+    transition: none !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* ---------- Staff "board" design system (docs/DESIGN.md, "Staff screens: visual design") ----------
+   Light grey canvas, a black rail, soft rounded cards, one lime accent, big light display type. */
+@theme {
+  --color-canvas: #e9eae6;
+  --color-card: #f6f6f3;
+  --color-ink: #141414;
+  --color-muted: #66665f;
+  --color-zest: #e4f88a;
+  --color-zest-deep: #d3ec5c;
+  --color-rail: #141414;
+  --color-rail-2: #2b2b29;
+}
+
+.board {
+  font-family: 'Grotesk', ui-sans-serif, system-ui, sans-serif;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  -webkit-tap-highlight-color: transparent;
+}
+.board ::selection {
+  background: var(--color-zest);
+  color: var(--color-ink);
+}
+.board :focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}
+.board-rail :focus-visible {
+  outline-color: var(--color-zest);
+}
+/* Big light display type, as in the brief: tight tracking, regular weight. */
+.board-display {
+  font-weight: 400;
+  letter-spacing: -0.045em;
+  line-height: 0.98;
+}
+.board .num {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+}
+/* Form fields: white pills on the card. Width and margin stay with each screen. */
+.board input:not([type='checkbox'], [type='radio'], [type='color'], .sr-only),
+.board select,
+.board textarea {
+  background: #fff;
+  border: 1px solid rgba(20, 20, 20, 0.1);
+  border-radius: 14px;
+  padding: 0.55rem 0.85rem;
+  transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease);
+}
+.board input:not([type='checkbox'], [type='radio'], [type='color']):focus,
+.board select:focus,
+.board textarea:focus {
+  border-color: var(--color-ink);
+  box-shadow: 0 0 0 3px var(--color-zest);
+  outline: none;
+}
+.board input[type='checkbox'],
+.board input[type='radio'] {
+  accent-color: var(--color-ink);
+  width: 1.05rem;
+  height: 1.05rem;
+}
+.board table th {
+  font-weight: 400;
+  color: var(--color-muted);
+}
+.board .divide-stone-100 > :not(:last-child) {
+  border-color: rgba(20, 20, 20, 0.07);
+}
+
+/* Pill meter: a row of capsules filled up to a share, the rest dashed outlines. */
+.meter {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4px;
+  height: 3.25rem;
+}
+.meter > i {
+  border-radius: 999px;
+  border: 1.5px dashed rgba(20, 20, 20, 0.22);
+}
+.meter > i[data-on] {
+  border: 0;
+  background: var(--color-ink);
+}
+.meter-sm {
+  height: 1.6rem;
+  gap: 3px;
+}
+
+/* Capsule bar chart (best sellers). */
+.capsule {
+  width: min(2.5rem, 70%);
+  border-radius: 999px;
+  background: var(--color-ink);
+  position: relative;
+  min-height: 2.5rem;
+  transition: filter 160ms var(--ease);
+}
+.capsule::before {
+  content: '';
+  position: absolute;
+  top: 0.45rem;
+  left: 50%;
+  translate: -50% 0;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 999px;
+  background: #fff;
+}
+.capsule[data-top] {
+  background: var(--color-zest);
+}
+.capsule[data-top]::before {
+  background: var(--color-ink);
+}
+.capsule-col:hover .capsule,
+.capsule-col:focus-visible .capsule {
+  filter: brightness(1.25);
+}
+.capsule-col:hover .capsule[data-top] {
+  filter: brightness(0.95);
+}
+
+.board-in {
+  animation: board-in 420ms var(--ease) both;
+}
+@keyframes board-in {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .board *,
+  .board *::before,
+  .board *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -1,8 +1,8 @@
 # Progress
 
-**Phase:** 8. Deployment (gate: waiting for approval)
-**Next step:** Choose a demo host and deploy (needs user approval and possibly a paid plan); try the app on a real phone and station tablet.
-**Blocked / waiting on user:** Approval and hosting choice for deployment.
+**Phase:** 3. Design (customer screens restyle; gate: waiting for approval). Deployment (phase 8) is still waiting too.
+**Next step:** If the user approves the customer visual design in docs/DESIGN.md ("Customer screens: visual design"), build it, keeping e2e selectors working, then QA screenshots on phone width.
+**Blocked / waiting on user:** Approval of the customer screens design; approval and hosting choice for deployment.
 
 ## Plan (milestones; each ends with something that runs)
 Risks: (1) Native modules on Node 26 / Windows → choose pure-JS or prebuilt packages, verify at setup. (2) Phone browsers block autoplay sound → "Start" tap on station screen. (3) Weak restaurant Wi-Fi → idempotent orders + auto-reconnect + refetch. (4) Scope creep before the pitch → demo script (FR-73) drives priorities.
@@ -47,11 +47,17 @@ Risks: (1) Native modules on Node 26 / Windows → choose pure-JS or prebuilt pa
 - [x] Security & quality review
 - [ ] Deploy to a demo host (needs approval)
 
+### M7 Customer screens restyle (user request, 2026-12-12)
+- [ ] Visual design approved (concept: phone as order pad, chit, kitchen rail, receipt)
+- [ ] Build: tokens + fonts, header, menu, cart chit + tear-off, orders rail + stamps, bill receipt, thank-you, invalid/loading
+- [ ] QA: phone screenshots, reduced motion, keyboard, contrast, slow-3G load; unit + e2e green
+
 ## Known issues
 - Not yet checked on real hardware: slow-3G load time on a phone (NFR-6), beep heard on a tablet (FR-33), reading the station screen from 2 m (NFR-10), printing a receipt and the QR sheet on paper.
 - Cosmetic: screens hide a size only when it is named "Regular"; a single-size item with another size name (e.g. "2 pcs") shows it. Fine for the demo menu.
 
 ## Session log
+- 2026-12-12 (3): Installed the anatomy, awwwards and jury skills. User asked to restyle the app's customer screens to an award-site standard. Wrote the proposed visual design (three concepts, picked "phone as order pad") into DESIGN.md; waiting for approval before building.
 - 2026-12-12 (2): E2E for cashier/admin (cancel with reason, unserved warning, cash closing, audit filter, sold-out live, price change keeps bill, rebrand live, QR regenerate, staff deactivation, waiter order for table, late highlight, print layout); each e2e test starts from a demo reset. Security/quality review: fixed per-IP customer rate limits that would have capped a whole restaurant behind one Wi-Fi IP (D-11, found by new load test), customer bill no longer shows staff names (D-12), CSP upgrade-insecure-requests only in production so plain-http Wi-Fi demos load (D-13), money sums via `shared/money.ts`, `ws` advisory fixed (npm audit clean), login limit configurable (`LOGIN_LIMIT_PER_MINUTE`, default 10). README demo guide (FR-73) and restore steps; TEST_PLAN filled. Production build smoke-tested in Chrome. 81 unit/API + 8 e2e pass.
 - 2026-12-12: Found the full API (customer, waiter, station, cashier, admin, Socket.IO, daily backups) written but uncommitted and unlogged from an earlier session; 79 tests passed, so committed it. Built all web screens: customer phone (menu, sizes, cart, idempotent place order, live status, cancel, call waiter/bill, bill, feedback + Google link, branding), waiter (confirm/reject, ready → served, calls, order for a table), station (big cards, delay highlight, sound after Start), cashier (tables grid, bill, cancel/discount with reason, pay cash/card with unserved warning, print receipt, cash closing, sold-out), admin (menu & sizes, categories, stations, tables & QR print sheet/regenerate, staff, settings & branding, demo reset, daily report, audit log, feedback). E2E: full slice scan → paid → feedback, reject + customer cancel, invalid code. 79 unit/API + 5 e2e pass; build OK.
 - 2026-12-11: `shared/money.ts` (half-up rounding, line totals, discounts, `computeBill`, `formatPKR`), `shared/orders.ts` (order line input: qty 1-20, note ≤140, ≤50 lines), `server/services/pricing.ts` (`priceOrder`: menu prices + snapshots, rejects sold-out/inactive, ignores client prices). D-10: bills are recomputed from current lines. 40 unit/API tests pass; typecheck and lint clean.

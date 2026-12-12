@@ -8,3 +8,6 @@ test-results/
 playwright-report/
 *.log
 data/backups/
+.shots/
+*.webp
+.vercel

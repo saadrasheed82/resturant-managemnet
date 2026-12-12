@@ -4,6 +4,7 @@ import { api } from '../lib/api';
 import { useLoad } from '../lib/live';
 import { Tabs } from '../ui';
 import { StaffLayout } from '../staff/StaffLayout';
+import { IconDashboard } from '../icons';
 import { MenuAdmin } from './MenuAdmin';
 import { TablesAdmin } from './TablesAdmin';
 import { StaffAdmin } from './StaffAdmin';
@@ -16,7 +17,7 @@ export function AdminPage() {
   const [section, setSection] = useState<Section>('report');
   const settings = useLoad(() => api<SettingsView>('/api/admin/settings'));
   return (
-    <StaffLayout title="Admin">
+    <StaffLayout title="Admin" icon={<IconDashboard size={24} />} lead={['menu, team and', 'sales']}>
       <Tabs
         active={section}
         onChange={setSection}

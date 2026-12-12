@@ -18,7 +18,7 @@ export function MenuAdmin() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h2 className="text-xl font-semibold">Menu items</h2>
+        <h2 className="board-display text-3xl">Menu items</h2>
         <Button onClick={() => setEditing('new')}>+ Add item</Button>
       </div>
       <ErrorText error={act.error} />
@@ -26,19 +26,19 @@ export function MenuAdmin() {
         const items = m.items.filter((i) => i.categoryId === c.id);
         return (
           <Card key={c.id}>
-            <h3 className="mb-2 font-semibold">
-              {c.name} {!c.active && <span className="text-sm font-normal text-stone-500">(hidden)</span>}
+            <h3 className="mb-2 text-lg font-medium">
+              {c.name} {!c.active && <span className="text-sm font-normal text-muted">(hidden)</span>}
             </h3>
-            {items.length === 0 && <p className="text-sm text-stone-500">No items.</p>}
+            {items.length === 0 && <p className="text-sm text-muted">No items.</p>}
             <table className="w-full text-sm">
               <tbody className="divide-y divide-stone-100">
                 {items.map((i) => (
-                  <tr key={i.id} className={i.active ? '' : 'text-stone-400'}>
+                  <tr key={i.id} className={i.active ? '' : 'text-muted'}>
                     <td className="py-2 font-medium">
                       {i.name}
                       {!i.active && ' (hidden)'}
                     </td>
-                    <td className="py-2 text-stone-600">
+                    <td className="py-2 text-muted">
                       {i.sizes
                         .filter((s) => s.active)
                         .map((s) =>
@@ -48,9 +48,7 @@ export function MenuAdmin() {
                         )
                         .join(' · ')}
                     </td>
-                    <td className="py-2 text-stone-500">
-                      {m.stations.find((s) => s.id === i.stationId)?.name}
-                    </td>
+                    <td className="py-2 text-muted">{m.stations.find((s) => s.id === i.stationId)?.name}</td>
                     <td className="py-2">
                       <label className="flex items-center gap-1">
                         <input
@@ -73,7 +71,10 @@ export function MenuAdmin() {
                       </label>
                     </td>
                     <td className="py-2 text-right">
-                      <button className="text-amber-800 hover:underline" onClick={() => setEditing(i)}>
+                      <button
+                        className="font-medium underline decoration-black/20 underline-offset-4 hover:decoration-black"
+                        onClick={() => setEditing(i)}
+                      >
                         Edit
                       </button>
                     </td>
@@ -227,8 +228,8 @@ function ItemDialog({
           />
         </Field>
         <fieldset>
-          <legend className="text-sm font-medium text-stone-700">Sizes and prices (Rs)</legend>
-          <p className="mb-2 text-xs text-stone-500">Changing a price never changes bills already ordered.</p>
+          <legend className="text-sm font-medium text-muted">Sizes and prices (Rs)</legend>
+          <p className="mb-2 text-xs text-muted">Changing a price never changes bills already ordered.</p>
           {sizes.map((s, i) => (
             <div key={i} className="mb-2 flex gap-2">
               <input
@@ -258,7 +259,7 @@ function ItemDialog({
                 aria-label="Remove size"
                 disabled={sizes.length === 1}
                 onClick={() => setSizes(sizes.filter((_, j) => j !== i))}
-                className="px-2 text-stone-500 disabled:opacity-30"
+                className="px-2 text-muted disabled:opacity-30"
               >
                 ✕
               </button>
@@ -267,7 +268,7 @@ function ItemDialog({
           {sizes.length < 10 && (
             <button
               type="button"
-              className="text-sm text-amber-800 hover:underline"
+              className="text-sm font-medium underline decoration-black/20 underline-offset-4 hover:decoration-black"
               onClick={() => setSizes([...sizes, { name: '', price: '' }])}
             >
               + Add size
@@ -285,7 +286,7 @@ function ItemDialog({
               type="number"
               min={0}
               max={999}
-              className="w-20 rounded border border-stone-300 px-2 py-1"
+              className="w-20"
               value={sortOrder}
               onChange={(e) => setSortOrder(Number(e.target.value) || 0)}
             />
@@ -330,10 +331,10 @@ function SimpleList({
   const set = (r: Row, patch: Partial<Row>) => setDrafts({ ...drafts, [r.id]: { ...row(r), ...patch } });
   return (
     <Card>
-      <h3 className="mb-2 text-lg font-semibold">{title}</h3>
+      <h3 className="board-display mb-2 text-2xl">{title}</h3>
       <table className="w-full text-sm">
         <thead>
-          <tr className="text-left text-stone-500">
+          <tr className="text-left text-muted">
             <th className="font-normal">Name</th>
             <th className="font-normal">{extraLabel}</th>
             <th className="font-normal">Active</th>
@@ -349,7 +350,7 @@ function SimpleList({
                 <td className="py-1 pr-2">
                   <input
                     aria-label={`${title} name`}
-                    className="w-full rounded border border-stone-300 px-2 py-1"
+                    className="w-full"
                     value={d.name}
                     onChange={(e) => set(r, { name: e.target.value })}
                   />
@@ -358,7 +359,7 @@ function SimpleList({
                   <input
                     type="number"
                     aria-label={extraLabel}
-                    className="w-20 rounded border border-stone-300 px-2 py-1"
+                    className="w-20"
                     value={d.extra}
                     onChange={(e) => set(r, { extra: Number(e.target.value) || 0 })}
                   />
@@ -411,7 +412,7 @@ function SimpleList({
         <input
           aria-label={`New ${title.toLowerCase()} name`}
           placeholder={`New ${title.toLowerCase().replace(/s$/, '')}`}
-          className="flex-1 rounded border border-stone-300 px-2 py-1"
+          className="flex-1"
           value={newName}
           onChange={(e) => setNewName(e.target.value)}
           required

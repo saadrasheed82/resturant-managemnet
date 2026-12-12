@@ -17,6 +17,7 @@ import {
   useAction,
 } from '../ui';
 import { StaffLayout } from './StaffLayout';
+import { IconCloche, IconHand, IconReceipt } from '../icons';
 import { lineTotal } from '../../../shared/money';
 import type {
   CallView,
@@ -42,7 +43,7 @@ export function WaiterPage() {
   const connected = useLive(refreshAll);
 
   return (
-    <StaffLayout title="Waiter">
+    <StaffLayout title="Waiter" icon={<IconCloche size={24} />} lead={['orders, calls and', 'tables']}>
       <OfflineBanner connected={connected} />
       <Tabs
         active={tab}
@@ -86,23 +87,34 @@ function PendingList({
       {orders.map((o) => (
         <Card key={o.id}>
           <section aria-label={`Pending order table ${o.tableLabel}`}>
-            <div className="mb-2 flex items-baseline justify-between">
-              <h3 className="text-xl font-bold">Table {o.tableLabel}</h3>
-              <span className="text-sm text-stone-500">{minutesAgo(o.createdAt, now)}</span>
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="board-display text-3xl">Table {o.tableLabel}</h3>
+              <span className="rounded-full bg-white px-3 py-1 text-xs text-muted ring-1 ring-black/5">
+                {minutesAgo(o.createdAt, now)}
+              </span>
             </div>
-            <ul className="mb-3 space-y-1">
+            <ul className="mb-3 space-y-2 rounded-[20px] bg-white p-4">
               {o.items.map((i) => (
                 <li key={i.id} className="flex justify-between gap-2">
                   <span>
                     <b>{i.qty} ×</b> {i.name}
-                    {i.size !== 'Regular' && <span className="text-stone-500"> · {i.size}</span>}
-                    {i.note && <span className="block text-sm text-amber-800">“{i.note}”</span>}
+                    {i.size !== 'Regular' && <span className="text-muted"> · {i.size}</span>}
+                    {i.note && (
+                      <span className="mt-1 block w-fit rounded-full bg-zest px-2.5 py-0.5 text-sm">
+                        “{i.note}”
+                      </span>
+                    )}
                   </span>
-                  <span className="text-stone-600">{pkr(lineTotal(i.unitPrice, i.qty))}</span>
+                  <span className="num whitespace-nowrap text-muted">
+                    {pkr(lineTotal(i.unitPrice, i.qty))}
+                  </span>
                 </li>
               ))}
             </ul>
-            <p className="mb-3 text-right font-semibold">Total {pkr(o.total)}</p>
+            <p className="mb-4 flex items-baseline justify-between px-1">
+              <span className="text-muted">Total</span>
+              <span className="num text-2xl">{pkr(o.total)}</span>
+            </p>
             <div className="grid grid-cols-2 gap-2">
               <Button variant="secondary" disabled={act.busy} onClick={() => setRejecting(o.id)}>
                 Reject
@@ -156,16 +168,16 @@ function ReadyList({
         {tables.map((t) => (
           <Card key={t}>
             <section aria-label={`Ready for table ${t}`}>
-              <h3 className="mb-2 text-xl font-bold">Table {t}</h3>
-              <ul className="divide-y divide-stone-100">
+              <h3 className="board-display mb-3 text-3xl">Table {t}</h3>
+              <ul className="divide-y divide-stone-100 rounded-[20px] bg-white px-4">
                 {items
                   .filter((i) => i.tableLabel === t)
                   .map((i) => (
-                    <li key={i.id} className="flex items-center justify-between gap-2 py-2">
+                    <li key={i.id} className="flex items-center justify-between gap-2 py-3">
                       <span>
                         <b>{i.qty} ×</b> {i.name}
-                        {i.size !== 'Regular' && <span className="text-stone-500"> · {i.size}</span>}
-                        <span className="block text-xs text-stone-500">
+                        {i.size !== 'Regular' && <span className="text-muted"> · {i.size}</span>}
+                        <span className="block text-xs text-muted">
                           {i.stationName} · ready {minutesAgo(i.readyAt, now)}
                         </span>
                       </span>
@@ -208,14 +220,21 @@ function CallList({
     <div className="space-y-2">
       <ErrorText error={act.error} />
       {calls.map((c) => (
-        <Card key={c.id} className="flex items-center justify-between">
-          <div>
-            <p className="text-lg font-bold">
-              {c.type === 'BILL' ? '🧾' : '🙋'} Table {c.tableLabel}
-            </p>
-            <p className="text-sm text-stone-600">
-              {c.type === 'BILL' ? 'Asked for the bill' : 'Called a waiter'} · {minutesAgo(c.createdAt, now)}
-            </p>
+        <Card
+          key={c.id}
+          className={`flex items-center justify-between gap-4 ${c.type === 'BILL' ? '!bg-zest' : ''}`}
+        >
+          <div className="flex items-center gap-4">
+            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-white ring-1 ring-black/5">
+              {c.type === 'BILL' ? <IconReceipt size={22} /> : <IconHand size={22} />}
+            </span>
+            <div>
+              <p className="board-display text-2xl">Table {c.tableLabel}</p>
+              <p className="text-sm text-muted">
+                {c.type === 'BILL' ? 'Asked for the bill' : 'Called a waiter'} ·{' '}
+                {minutesAgo(c.createdAt, now)}
+              </p>
+            </div>
           </div>
           <Button
             variant="secondary"
@@ -263,9 +282,11 @@ function StaffOrder({ onPlaced }: { onPlaced: () => void }) {
   return (
     <div
       className="grid gap-4 lg:grid-cols-[1fr_380px]"
-      style={{ '--accent': '#b45309' } as React.CSSProperties}
+      style={
+        { '--accent': '#141414', '--on-accent': '#e4f88a', '--accent-ink': '#141414' } as React.CSSProperties
+      }
     >
-      <div className="min-w-0">
+      <div className="min-w-0 overflow-clip rounded-[28px] ring-1 ring-black/[0.04]">
         <MenuBrowser
           menu={menu.data}
           onAdd={(sizeId, qty) => {
@@ -277,10 +298,10 @@ function StaffOrder({ onPlaced }: { onPlaced: () => void }) {
       <aside className="lg:sticky lg:top-4 lg:self-start">
         <Card>
           <label className="block">
-            <span className="text-sm font-medium">Table</span>
+            <span className="board-display text-2xl">Order for</span>
             <select
               aria-label="Table"
-              className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2"
+              className="mt-3 w-full"
               value={tableId ?? ''}
               onChange={(e) => setTableId(e.target.value ? Number(e.target.value) : null)}
             >
@@ -293,15 +314,15 @@ function StaffOrder({ onPlaced }: { onPlaced: () => void }) {
               ))}
             </select>
           </label>
-          <ul className="my-3 divide-y divide-stone-100">
+          <ul className="my-4 divide-y divide-stone-100 rounded-[20px] bg-white px-4">
             {priced.lines.map((l, i) => (
               <li key={i} className="py-2">
                 <div className="flex justify-between gap-2">
                   <span className="font-medium">
                     {l.itemName}
-                    {l.showSize && <span className="text-stone-500"> · {l.sizeName}</span>}
+                    {l.showSize && <span className="text-muted"> · {l.sizeName}</span>}
                   </span>
-                  <span>{pkr(l.total)}</span>
+                  <span className="num whitespace-nowrap">{pkr(l.total)}</span>
                 </div>
                 <div className="mt-1 flex items-center gap-2">
                   <QtyStepper qty={l.qty} label={l.itemName} onChange={(q) => cart.setQty(i, q)} />
@@ -310,23 +331,23 @@ function StaffOrder({ onPlaced }: { onPlaced: () => void }) {
                     placeholder="Note"
                     value={l.note}
                     onChange={(e) => cart.setNote(i, e.target.value)}
-                    className="min-w-0 flex-1 rounded border border-stone-300 px-2 py-1 text-sm"
+                    className="min-w-0 flex-1 text-sm"
                   />
                 </div>
               </li>
             ))}
             {priced.lines.length === 0 && (
-              <li className="py-4 text-center text-sm text-stone-500">Tap items on the menu to add them.</li>
+              <li className="py-6 text-center text-sm text-muted">Tap items on the menu to add them.</li>
             )}
           </ul>
-          <p className="mb-3 flex justify-between text-lg font-semibold">
-            <span>Total</span>
-            <span>{pkr(priced.total)}</span>
+          <p className="mb-4 flex items-baseline justify-between px-1">
+            <span className="text-muted">Total</span>
+            <span className="board-display num text-4xl">{pkr(priced.total)}</span>
           </p>
           <ErrorText error={act.error} />
-          {done && <p className="mb-2 rounded-lg bg-emerald-50 p-2 text-sm text-emerald-800">{done}</p>}
+          {done && <p className="mb-2 rounded-2xl bg-zest p-3 text-sm text-ink">{done}</p>}
           <Button
-            className="w-full"
+            className="w-full !py-3.5"
             disabled={!tableId || priced.lines.length === 0 || act.busy}
             onClick={() => void place()}
           >

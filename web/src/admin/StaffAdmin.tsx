@@ -23,12 +23,12 @@ export function StaffAdmin() {
   return (
     <Card>
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-xl font-semibold">Staff</h2>
+        <h2 className="board-display text-3xl">Staff</h2>
         <Button onClick={() => setEditing('new')}>+ Add staff</Button>
       </div>
       <table className="w-full text-sm">
         <thead>
-          <tr className="border-b text-left text-stone-500">
+          <tr className="border-b border-black/10 text-left text-muted">
             <th className="py-2 font-normal">Name</th>
             <th className="font-normal">Username</th>
             <th className="font-normal">Role</th>
@@ -38,7 +38,7 @@ export function StaffAdmin() {
         </thead>
         <tbody className="divide-y divide-stone-100">
           {people.data.map((p) => (
-            <tr key={p.id} className={p.active ? '' : 'text-stone-400'}>
+            <tr key={p.id} className={p.active ? '' : 'text-muted'}>
               <td className="py-2 font-medium">{p.name}</td>
               <td>{p.username}</td>
               <td>
@@ -47,10 +47,16 @@ export function StaffAdmin() {
               </td>
               <td>{p.active ? 'Active' : 'Deactivated'}</td>
               <td className="space-x-3 text-right">
-                <button className="text-amber-800 hover:underline" onClick={() => setEditing(p)}>
+                <button
+                  className="font-medium underline decoration-black/20 underline-offset-4 hover:decoration-black"
+                  onClick={() => setEditing(p)}
+                >
                   Edit
                 </button>
-                <button className="text-amber-800 hover:underline" onClick={() => setResetting(p)}>
+                <button
+                  className="font-medium underline decoration-black/20 underline-offset-4 hover:decoration-black"
+                  onClick={() => setResetting(p)}
+                >
                   Reset password
                 </button>
               </td>
@@ -193,7 +199,7 @@ function PasswordDialog({ person, onClose }: { person: AdminStaffView; onClose: 
     <Modal title={`New password for ${person.name}`} onClose={onClose}>
       {done ? (
         <div className="space-y-3">
-          <p className="text-emerald-800">
+          <p className="text-ink">
             Password changed. They have been logged out and must log in with the new password.
           </p>
           <Button onClick={onClose}>Done</Button>

@@ -10,6 +10,8 @@ import {
   Field,
   Modal,
   OfflineBanner,
+  PillMeter,
+  StatCard,
   ReasonDialog,
   StatusBadge,
   Tabs,
@@ -19,6 +21,8 @@ import {
   useAction,
 } from '../ui';
 import { StaffLayout } from './StaffLayout';
+import { IconCheck, IconPrinter, IconReceipt, IconTable, IconWallet, IconWarning } from '../icons';
+import { sum } from '../../../shared/money';
 import { karachiDateTime } from '../../../shared/time';
 import type {
   BillLineView,
@@ -48,7 +52,7 @@ export function CashierPage() {
   const openTables = tables.data?.filter((t) => t.sessionId) ?? [];
 
   return (
-    <StaffLayout title="Cashier">
+    <StaffLayout title="Cashier" icon={<IconWallet size={24} />} lead={['open tables and', 'bills']}>
       <OfflineBanner connected={connected} />
       <Tabs
         active={tab}
@@ -60,18 +64,22 @@ export function CashierPage() {
         ]}
       />
       {tab === 'tables' && (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_480px]">
-          <div className="print:hidden">
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_460px]">
+          <div className="space-y-4 print:hidden">
             <ErrorText error={tables.error} />
+            {tables.data && <FloorStats tables={tables.data} />}
             <TableGrid tables={tables.data ?? []} selected={sessionId} onSelect={setSessionId} />
           </div>
           <div>
             {sessionId && bill.data ? (
               <BillDetail bill={bill.data} onChanged={refresh} onClose={() => setSessionId(null)} />
             ) : (
-              <Card className="print:hidden">
-                <p className="text-center text-stone-500">Choose an open table to see its bill.</p>
-              </Card>
+              <div className="grid min-h-64 place-items-center rounded-[28px] border-[1.5px] border-dashed border-black/15 p-8 text-center text-muted print:hidden">
+                <div>
+                  <IconReceipt size={28} className="mx-auto mb-3" />
+                  Choose an open table to see its bill.
+                </div>
+              </div>
             )}
             {sessionId && <ErrorText error={bill.error} />}
           </div>
@@ -80,6 +88,45 @@ export function CashierPage() {
       {tab === 'cash' && <CashClosing />}
       {tab === 'soldout' && <SoldOut />}
     </StaffLayout>
+  );
+}
+
+/** Headline cards over the floor: open tables, food served, money still to collect. */
+function FloorStats({ tables }: { tables: TableSummaryView[] }) {
+  const open = tables.filter((t) => t.sessionId);
+  const items = sum(open.map((t) => t.itemCount));
+  const unserved = sum(open.map((t) => t.unservedCount));
+  return (
+    <div className="grid gap-4 sm:grid-cols-3">
+      <StatCard
+        icon={<IconTable size={20} />}
+        label="Open tables"
+        value={String(open.length)}
+        sub={`/ ${tables.length}`}
+      >
+        <PillMeter value={open.length} max={tables.length} />
+      </StatCard>
+      <StatCard
+        tone="zest"
+        icon={<IconCheck size={20} />}
+        label="Served"
+        value={String(items - unserved)}
+        sub={`/ ${items} items`}
+      >
+        <PillMeter value={items - unserved} max={items} />
+      </StatCard>
+      <StatCard
+        tone="ink"
+        icon={<IconWallet size={20} />}
+        label="To collect"
+        value={pkr(sum(open.map((t) => t.total))).replace('Rs ', '')}
+        sub="Rs"
+      >
+        <p className="mt-auto text-sm text-white/60">
+          {open.filter((t) => t.billRequested).length} asked for the bill
+        </p>
+      </StatCard>
+    </div>
   );
 }
 
@@ -102,29 +149,35 @@ function TableGrid({
             key={t.tableId}
             onClick={() => onSelect(t.sessionId!)}
             aria-label={`Table ${t.label} bill`}
-            className={`rounded-xl bg-white p-4 text-left shadow-sm ring-2 transition hover:shadow ${selected === t.sessionId ? 'ring-amber-600' : t.billRequested ? 'ring-red-500' : 'ring-stone-200'}`}
+            aria-pressed={selected === t.sessionId}
+            className={`flex flex-col gap-3 rounded-[24px] p-4 text-left ring-2 transition hover:-translate-y-0.5 ${
+              t.billRequested ? 'bg-zest' : 'bg-card'
+            } ${selected === t.sessionId ? 'ring-ink' : 'ring-transparent'}`}
           >
-            <div className="flex items-baseline justify-between">
-              <span className="text-xl font-bold">{t.label}</span>
-              <span className="text-xs text-stone-500">{t.openedAt ? minutesAgo(t.openedAt, now) : ''}</span>
+            <div className="flex items-center justify-between">
+              <span className="board-display text-3xl">{t.label}</span>
+              <span className="text-xs text-muted">{t.openedAt ? minutesAgo(t.openedAt, now) : ''}</span>
             </div>
-            <p className="mt-2 text-2xl font-semibold">{pkr(t.total)}</p>
-            <p className="text-xs text-stone-500">
-              {t.itemCount} items{t.unservedCount ? ` · ${t.unservedCount} unserved` : ''}
-            </p>
-            <div className="mt-2 flex flex-wrap gap-1">
+            <div>
+              <p className="num text-xl font-medium">{pkr(t.total)}</p>
+              <p className="text-xs text-muted">
+                {t.itemCount} items{t.unservedCount ? ` · ${t.unservedCount} unserved` : ''}
+              </p>
+            </div>
+            <PillMeter small value={t.itemCount - t.unservedCount} max={t.itemCount} segments={6} />
+            <div className="flex flex-wrap gap-1">
               {t.billRequested && (
-                <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-800">
+                <span className="rounded-full bg-ink px-2.5 py-0.5 text-xs font-medium text-zest">
                   Bill requested
                 </span>
               )}
               {t.waiterCalled && (
-                <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">
+                <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-medium text-ink ring-1 ring-black/10">
                   Calling waiter
                 </span>
               )}
               {t.pendingOrders > 0 && (
-                <span className="rounded bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-900">
+                <span className="rounded-full border border-dashed border-black/35 bg-white px-2.5 py-0.5 text-xs font-medium text-ink">
                   {t.pendingOrders} to confirm
                 </span>
               )}
@@ -133,10 +186,10 @@ function TableGrid({
         ) : (
           <div
             key={t.tableId}
-            className="rounded-xl border border-dashed border-stone-300 p-4 text-stone-400"
+            className="flex flex-col justify-between rounded-[24px] border-[1.5px] border-dashed border-black/15 p-4 text-muted"
           >
-            <span className="text-xl font-bold">{t.label}</span>
-            <p className="mt-2 text-sm">Free</p>
+            <span className="board-display text-3xl">{t.label}</span>
+            <p className="mt-6 text-sm">Free</p>
           </div>
         ),
       )}
@@ -162,49 +215,55 @@ function BillDetail({
   return (
     <>
       <Card className="print:hidden">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-xl font-bold">Table {bill.tableLabel}</h2>
-          <button onClick={onClose} className="text-sm text-stone-500 hover:underline">
+        <div className="mb-4 flex items-center justify-between">
+          <h2 className="board-display text-4xl">Table {bill.tableLabel}</h2>
+          <button
+            onClick={onClose}
+            className="rounded-full bg-white px-4 py-2 text-sm ring-1 ring-black/10 hover:ring-black/30"
+          >
             Close
           </button>
         </div>
         {paid && (
-          <p role="status" className="mb-3 rounded-lg bg-emerald-50 p-3 font-medium text-emerald-800">
+          <p role="status" className="mb-3 rounded-2xl bg-zest p-3 font-medium text-ink">
             Paid · Bill #{paid.billNo} · {pkr(paid.total)}. The table is free again.
           </p>
         )}
         {bill.pendingOrders > 0 && (
-          <p className="mb-3 rounded-lg bg-sky-50 p-2 text-sm text-sky-900">
+          <p className="mb-3 rounded-2xl border border-dashed border-black/30 bg-white p-3 text-sm">
             {bill.pendingOrders} order(s) waiting for confirmation — confirm or reject them on the Waiter
             screen before taking payment.
           </p>
         )}
-        <ul className="divide-y divide-stone-100">
+        <ul className="divide-y divide-stone-100 rounded-[20px] bg-white px-4">
           {bill.lines.map((l) => (
-            <li key={l.id} className="py-2">
+            <li key={l.id} className="py-3">
               <div
-                className={`flex justify-between gap-2 ${l.status === 'CANCELLED' ? 'text-stone-400 line-through' : ''}`}
+                className={`flex justify-between gap-2 ${l.status === 'CANCELLED' ? 'text-muted line-through' : ''}`}
               >
                 <span>
                   {l.qty} × {l.name}
                   {l.size !== 'Regular' && ` (${l.size})`}{' '}
-                  <span className="text-xs text-stone-500">@ {pkr(l.unitPrice)}</span>
+                  <span className="text-xs text-muted">@ {pkr(l.unitPrice)}</span>
                 </span>
-                <span>{pkr(l.lineTotal)}</span>
+                <span className="num whitespace-nowrap">{pkr(l.lineTotal)}</span>
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
                 <StatusBadge status={l.status} />
-                {l.discount > 0 && <span className="text-emerald-700">− {pkr(l.discount)} discount</span>}
-                {l.cancelReason && <span className="text-stone-500">({l.cancelReason})</span>}
+                {l.discount > 0 && <span className="text-muted">− {pkr(l.discount)} discount</span>}
+                {l.cancelReason && <span className="text-muted">({l.cancelReason})</span>}
                 {open && ['NEW', 'PREPARING', 'READY'].includes(l.status) && (
-                  <button onClick={() => setCancelling(l)} className="ml-auto text-red-700 hover:underline">
+                  <button
+                    onClick={() => setCancelling(l)}
+                    className="ml-auto text-[#b42318] underline-offset-4 hover:underline"
+                  >
                     Cancel
                   </button>
                 )}
                 {open && l.status !== 'CANCELLED' && l.status !== 'AWAITING' && l.net > 0 && (
                   <button
                     onClick={() => setDiscounting({ line: l })}
-                    className={`${['NEW', 'PREPARING', 'READY'].includes(l.status) ? '' : 'ml-auto'} text-emerald-700 hover:underline`}
+                    className={`${['NEW', 'PREPARING', 'READY'].includes(l.status) ? '' : 'ml-auto'} font-medium underline-offset-4 hover:underline`}
                   >
                     Discount
                   </button>
@@ -213,13 +272,13 @@ function BillDetail({
             </li>
           ))}
         </ul>
-        <div className="mt-3 space-y-1 border-t border-stone-200 pt-3">
-          <div className="flex justify-between text-stone-600">
+        <div className="mt-4 space-y-1 px-1">
+          <div className="flex justify-between text-muted">
             <span>Subtotal</span>
             <span>{pkr(bill.subtotal)}</span>
           </div>
           {bill.discounts.map((d) => (
-            <div key={d.id} className="flex justify-between text-sm text-emerald-700">
+            <div key={d.id} className="flex justify-between gap-3 text-sm text-muted">
               <span>
                 {d.orderItemId ? 'Item' : 'Bill'} discount {d.kind === 'PERCENT' ? `${d.value}%` : ''} ·{' '}
                 {d.reason} · {d.staffName}
@@ -227,9 +286,11 @@ function BillDetail({
               <span>− {pkr(d.amount)}</span>
             </div>
           ))}
-          <div className="flex justify-between text-2xl font-bold">
-            <span>Total</span>
-            <span data-testid="cashier-total">{pkr(bill.total)}</span>
+          <div className="flex items-baseline justify-between pt-2">
+            <span className="text-lg">Total</span>
+            <span data-testid="cashier-total" className="board-display num text-4xl">
+              {pkr(bill.total)}
+            </span>
           </div>
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
@@ -251,7 +312,7 @@ function BillDetail({
             </>
           )}
           <Button variant="ghost" onClick={() => window.print()}>
-            🖨 Print bill
+            <IconPrinter size={18} /> Print bill
           </Button>
         </div>
       </Card>
@@ -331,7 +392,7 @@ function DiscountDialog({
           {(['PERCENT', 'AMOUNT'] as const).map((k) => (
             <label
               key={k}
-              className={`cursor-pointer rounded-lg p-2 text-center ring-1 ${kind === k ? 'bg-amber-50 ring-amber-600' : 'ring-stone-300'}`}
+              className={`cursor-pointer rounded-full p-2.5 text-center ring-1 transition ${kind === k ? 'bg-ink text-white ring-ink' : 'bg-white ring-black/10'}`}
             >
               <input type="radio" className="sr-only" checked={kind === k} onChange={() => setKind(k)} />
               {k === 'PERCENT' ? 'Percent (%)' : 'Amount (Rs)'}
@@ -390,11 +451,12 @@ function PayDialog({
   }
   return (
     <Modal title={`Take payment · ${method === 'CASH' ? 'Cash' : 'Card'}`} onClose={onClose}>
-      <p className="text-center text-4xl font-bold">{pkr(bill.total)}</p>
-      <p className="mt-1 text-center text-stone-500">Table {bill.tableLabel}</p>
+      <p className="board-display num text-center text-6xl">{pkr(bill.total)}</p>
+      <p className="mt-2 text-center text-muted">Table {bill.tableLabel}</p>
       {bill.unservedCount > 0 && (
-        <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-          ⚠ {bill.unservedCount} item(s) are not served yet. Cancel them first, or tick the box to charge for
+        <p className="mt-4 rounded-2xl bg-zest p-4 text-sm text-ink">
+          <IconWarning size={18} className="mr-1 inline align-[-3px]" />
+          {bill.unservedCount} item(s) are not served yet. Cancel them first, or tick the box to charge for
           them anyway.
           <label className="mt-2 flex items-center gap-2 font-medium">
             <input type="checkbox" checked={needConfirm} onChange={(e) => setNeedConfirm(e.target.checked)} />{' '}
@@ -475,19 +537,23 @@ function CashClosing() {
   const s = summary.data;
   if (!s) return <ErrorText error={summary.error} />;
   return (
-    <div className="grid max-w-3xl gap-4 md:grid-cols-2">
-      <Card>
-        <h2 className="mb-3 text-lg font-semibold">Business day {s.businessDate}</h2>
-        <dl className="space-y-2">
+    <div className="grid max-w-4xl gap-4 md:grid-cols-2">
+      <StatCard
+        tone="zest"
+        icon={<IconWallet size={20} />}
+        label={`Expected cash · ${s.businessDate}`}
+        value={pkr(s.expectedCash).replace('Rs ', '')}
+        sub="Rs in drawer"
+      >
+        <dl className="space-y-2 rounded-[20px] bg-white/60 p-4">
           <Stat label="Bills paid" value={String(s.billCount)} />
           <Stat label="Card" value={pkr(s.cardTotal)} />
-          <Stat label="Expected cash in drawer" value={pkr(s.expectedCash)} big />
         </dl>
-      </Card>
+      </StatCard>
       <Card>
         {s.closing ? (
           <div>
-            <h2 className="mb-3 text-lg font-semibold">Closed ✓</h2>
+            <h2 className="board-display mb-3 text-3xl">Closed ✓</h2>
             <dl className="space-y-2">
               <Stat label="Counted" value={pkr(s.closing.countedCash)} />
               <Stat label="Expected" value={pkr(s.closing.expectedCash)} />
@@ -497,7 +563,7 @@ function CashClosing() {
                 big
               />
             </dl>
-            <p className="mt-2 text-sm text-stone-500">
+            <p className="mt-2 text-sm text-muted">
               By {s.closing.staffName} at {karachiDateTime(s.closing.at)}
               {s.closing.note && ` · “${s.closing.note}”`}
             </p>
@@ -516,7 +582,7 @@ function CashClosing() {
                 void summary.reload();
             }}
           >
-            <h2 className="text-lg font-semibold">Close the day</h2>
+            <h2 className="board-display text-3xl">Close the day</h2>
             <Field label="Counted cash (Rs)">
               <input
                 className={inputCls}
@@ -551,8 +617,8 @@ function CashClosing() {
 function Stat({ label, value, big }: { label: string; value: string; big?: boolean }) {
   return (
     <div className="flex items-baseline justify-between">
-      <dt className="text-stone-600">{label}</dt>
-      <dd className={big ? 'text-2xl font-bold' : 'font-semibold'}>{value}</dd>
+      <dt className="text-muted">{label}</dt>
+      <dd className={`num ${big ? 'board-display text-3xl' : 'font-medium'}`}>{value}</dd>
     </div>
   );
 }
@@ -568,13 +634,13 @@ export function SoldOut() {
       <ErrorText error={act.error} />
       {menu.data.categories.map((c) => (
         <section key={c.id} className="mb-4">
-          <h3 className="mb-1 font-semibold text-stone-700">{c.name}</h3>
+          <h3 className="mb-1 text-lg font-medium">{c.name}</h3>
           <ul className="divide-y divide-stone-100">
             {menu
               .data!.items.filter((i) => i.categoryId === c.id)
               .map((i) => (
                 <li key={i.id} className="flex items-center justify-between py-2">
-                  <span className={i.soldOut ? 'text-stone-400' : ''}>{i.name}</span>
+                  <span className={i.soldOut ? 'text-muted line-through' : ''}>{i.name}</span>
                   <label className="flex cursor-pointer items-center gap-2 text-sm">
                     <input
                       type="checkbox"
