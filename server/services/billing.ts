@@ -15,7 +15,7 @@ import {
 import { badRequest, conflict, notFound } from '../lib/errors.js';
 import { audit } from './audit.js';
 import { itemsOfOrders, sessionOrderIds } from './orders.js';
-import { computeBill, discountAmount, isValidDiscount, MAX_MONEY } from '../../shared/money.js';
+import { computeBill, discountAmount, isValidDiscount, MAX_MONEY, sum } from '../../shared/money.js';
 import { businessDate } from '../../shared/time.js';
 import type { DiscountKind, ItemStatus, PaymentMethod } from '../../shared/enums.js';
 import type { StaffUser } from '../auth/sessions.js';
@@ -180,7 +180,7 @@ export function addDiscount(
 }
 
 function lineDiscountSum(b: BillView): number {
-  return b.lines.reduce((s, l) => s + l.discount, 0);
+  return sum(b.lines.map((l) => l.discount));
 }
 
 export function getCutoff(db: Conn): string {
@@ -284,8 +284,8 @@ export function openTables(db: Conn) {
 /** Expected cash for a business day and the closing already saved, if any (FR-44). */
 export function cashSummary(db: Conn, date: string) {
   const rows = db.select().from(payments).where(eq(payments.businessDate, date)).all();
-  const cash = rows.filter((p) => p.method === 'CASH').reduce((s, p) => s + p.total, 0);
-  const card = rows.filter((p) => p.method === 'CARD').reduce((s, p) => s + p.total, 0);
+  const cash = sum(rows.filter((p) => p.method === 'CASH').map((p) => p.total));
+  const card = sum(rows.filter((p) => p.method === 'CARD').map((p) => p.total));
   const closing = db
     .select({ c: cashClosings, staffName: staff.name })
     .from(cashClosings)
@@ -369,9 +369,9 @@ export function dailyReport(db: Conn, date: string) {
   return {
     businessDate: date,
     billCount: paid.length,
-    total: paid.reduce((s, p) => s + p.total, 0),
-    cash: paid.filter((p) => p.method === 'CASH').reduce((s, p) => s + p.total, 0),
-    card: paid.filter((p) => p.method === 'CARD').reduce((s, p) => s + p.total, 0),
+    total: sum(paid.map((p) => p.total)),
+    cash: sum(paid.filter((p) => p.method === 'CASH').map((p) => p.total)),
+    card: sum(paid.filter((p) => p.method === 'CARD').map((p) => p.total)),
     subtotal,
     discountTotal,
     cancelled,

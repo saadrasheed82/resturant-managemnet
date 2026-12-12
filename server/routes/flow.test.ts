@@ -331,7 +331,13 @@ describe('cashier (FR-40..45)', () => {
     // 3000 karahi − 200 = 2800; naan cancelled; 10% of 2800 = 280 → 2520
     expect(bill).toMatchObject({ subtotal: 3000, discountTotal: 480, total: 2520 });
     const customer = await phone.session();
-    expect(customer.bill).toEqual(bill);
+    // Same lines, discounts and totals as the cashier's bill; only who gave a discount is hidden (FR-10).
+    const staffBlind = (b: typeof bill) => ({
+      ...b,
+      discounts: b.discounts.map((d: Record<string, unknown>) => ({ ...d, staffName: '' })),
+    });
+    expect(customer.bill).toEqual(staffBlind(bill));
+    expect(customer.bill.discounts.every((d: { staffName: string }) => d.staffName === '')).toBe(true);
 
     const actions = db
       .select({ a: auditLog.action })

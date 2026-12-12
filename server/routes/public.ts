@@ -1,4 +1,5 @@
 // Customer endpoints (FR-1..12). Phones identify themselves with the X-Device-Key header.
+import { createHash } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { and, asc, eq } from 'drizzle-orm';
 import {
@@ -18,10 +19,20 @@ import { deviceOpenSession, joinTable, requireDevice } from '../services/devices
 import { cancelOwnOrder, placeCustomerOrder } from '../services/orders.js';
 import { buildBill, sessionOrders } from '../services/billing.js';
 import { CallBody, FeedbackBody, JoinBody, PlaceOrderBody } from '../../shared/api.js';
-import type { Branding, CustomerSessionView, MenuView } from '../../shared/views.js';
+import type { BillView, Branding, CustomerSessionView, MenuView } from '../../shared/views.js';
 import { parseId } from '../lib/params.js';
 
-const limit = (max: number) => ({ rateLimit: { max, timeWindow: '1 minute' } });
+// Rate limits (NFR-5) count per phone, not per IP address: every phone in a restaurant shares the
+// Wi-Fi's single public IP, so a per-IP limit would cap the whole restaurant.
+const perPhone = (req: FastifyRequest) => {
+  const key = req.headers['x-device-key'];
+  return typeof key === 'string' && key.length <= 100
+    ? `dev:${createHash('sha256').update(key).digest('hex').slice(0, 32)}`
+    : `ip:${req.ip}`;
+};
+const limit = (max: number) => ({ rateLimit: { max, timeWindow: '1 minute', keyGenerator: perPhone } });
+// Joining has no device key yet, so it counts per IP; generous enough for a full restaurant.
+const JOIN_LIMIT = { rateLimit: { max: 200, timeWindow: '1 minute' } };
 
 export function branding(db: Conn): Branding {
   const s = db.select().from(settings).get();
@@ -74,6 +85,11 @@ export function customerMenu(db: Conn): MenuView {
   };
 }
 
+/** The bill as customers see it: who gave a discount stays internal. */
+function customerBill(bill: BillView): BillView {
+  return { ...bill, discounts: bill.discounts.map((d) => ({ ...d, staffName: '' })) };
+}
+
 export async function publicRoutes(app: FastifyInstance) {
   const { db } = app;
   const device = (req: FastifyRequest) => {
@@ -81,7 +97,7 @@ export async function publicRoutes(app: FastifyInstance) {
     return requireDevice(db, typeof key === 'string' ? key : undefined);
   };
 
-  app.post('/api/public/join', { config: limit(30) }, async (req) => {
+  app.post('/api/public/join', { config: JOIN_LIMIT }, async (req) => {
     const body = JoinBody.parse(req.body);
     return joinTable(db, body.tableToken);
   });
@@ -114,7 +130,7 @@ export async function publicRoutes(app: FastifyInstance) {
       orders: session
         ? sessionOrders(db, session.id).map(({ deviceId, ...o }) => ({ ...o, mine: deviceId === d.id }))
         : [],
-      bill: session ? buildBill(db, session.id) : null,
+      bill: session ? customerBill(buildBill(db, session.id)) : null,
       openCalls: calls.map((c) => c.type),
       feedbackGiven: session
         ? db.select({ id: feedback.id }).from(feedback).where(eq(feedback.sessionId, session.id)).get() !==
