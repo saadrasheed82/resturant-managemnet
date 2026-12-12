@@ -34,8 +34,8 @@ const limit = (max: number) => ({ rateLimit: { max, timeWindow: '1 minute', keyG
 // Joining has no device key yet, so it counts per IP; generous enough for a full restaurant.
 const JOIN_LIMIT = { rateLimit: { max: 200, timeWindow: '1 minute' } };
 
-export function branding(db: Conn): Branding {
-  const s = db.select().from(settings).get();
+export async function branding(db: Conn): Promise<Branding> {
+  const [s] = await db.select().from(settings);
   return {
     restaurantName: s?.restaurantName ?? 'Restaurant',
     logoUrl: s?.logoUrl ?? null,
@@ -45,29 +45,27 @@ export function branding(db: Conn): Branding {
 }
 
 /** The customer menu: active categories and items, with sold-out flags (FR-2, FR-59). */
-export function customerMenu(db: Conn): MenuView {
-  const cats = db
+export async function customerMenu(db: Conn): Promise<MenuView> {
+  const cats = await db
     .select({ id: categories.id, name: categories.name })
     .from(categories)
     .where(eq(categories.active, true))
-    .orderBy(asc(categories.sortOrder), asc(categories.id))
-    .all();
+    .orderBy(asc(categories.sortOrder), asc(categories.id));
   const catIds = new Set(cats.map((c) => c.id));
-  const items = db
-    .select()
-    .from(menuItems)
-    .where(eq(menuItems.active, true))
-    .orderBy(asc(menuItems.sortOrder), asc(menuItems.id))
-    .all()
-    .filter((i) => catIds.has(i.categoryId));
-  const sizes = db
+  const items = (
+    await db
+      .select()
+      .from(menuItems)
+      .where(eq(menuItems.active, true))
+      .orderBy(asc(menuItems.sortOrder), asc(menuItems.id))
+  ).filter((i) => catIds.has(i.categoryId));
+  const sizes = await db
     .select()
     .from(itemSizes)
     .where(eq(itemSizes.active, true))
-    .orderBy(asc(itemSizes.sortOrder), asc(itemSizes.id))
-    .all();
+    .orderBy(asc(itemSizes.sortOrder), asc(itemSizes.id));
   return {
-    branding: branding(db),
+    branding: await branding(db),
     categories: cats,
     items: items
       .map((i) => ({
@@ -92,7 +90,7 @@ function customerBill(bill: BillView): BillView {
 
 export async function publicRoutes(app: FastifyInstance) {
   const { db } = app;
-  const device = (req: FastifyRequest) => {
+  const device = async (req: FastifyRequest) => {
     const key = req.headers['x-device-key'];
     return requireDevice(db, typeof key === 'string' ? key : undefined);
   };
@@ -105,85 +103,87 @@ export async function publicRoutes(app: FastifyInstance) {
   app.get('/api/public/menu', async () => customerMenu(db));
 
   app.get('/api/public/session', async (req): Promise<CustomerSessionView> => {
-    const d = device(req);
-    const table = db.select().from(diningTables).where(eq(diningTables.id, d.tableId)).get()!;
+    const d = await device(req);
+    const [table] = await db.select().from(diningTables).where(eq(diningTables.id, d.tableId));
     let sessionId = d.sessionId;
     if (sessionId === null) {
       // Another phone may have opened a visit since this one joined: join it (A-3).
-      sessionId = deviceOpenSession(db, d, false);
+      sessionId = await deviceOpenSession(db, d, false);
     }
-    const session = sessionId
-      ? db.select().from(tableSessions).where(eq(tableSessions.id, sessionId)).get()!
-      : null;
+    const [session] = sessionId
+      ? await db.select().from(tableSessions).where(eq(tableSessions.id, sessionId))
+      : [];
     const calls = session
-      ? db
+      ? await db
           .select({ type: tableCalls.type })
           .from(tableCalls)
           .where(and(eq(tableCalls.tableId, d.tableId), eq(tableCalls.status, 'OPEN')))
-          .all()
       : [];
-    const trusted = db.select({ t: devices.trusted }).from(devices).where(eq(devices.id, d.id)).get()!.t;
+    const [dev] = await db.select({ t: devices.trusted }).from(devices).where(eq(devices.id, d.id));
+    const fb = session
+      ? await db.select({ id: feedback.id }).from(feedback).where(eq(feedback.sessionId, session.id))
+      : [];
     return {
-      table: { id: table.id, label: table.label },
+      table: { id: table!.id, label: table!.label },
       session: session ? { id: session.id, status: session.status } : null,
-      trusted,
+      trusted: dev!.t,
       orders: session
-        ? sessionOrders(db, session.id).map(({ deviceId, ...o }) => ({ ...o, mine: deviceId === d.id }))
+        ? (await sessionOrders(db, session.id)).map(({ deviceId, ...o }) => ({
+            ...o,
+            mine: deviceId === d.id,
+          }))
         : [],
-      bill: session ? customerBill(buildBill(db, session.id)) : null,
+      bill: session ? customerBill(await buildBill(db, session.id)) : null,
       openCalls: calls.map((c) => c.type),
-      feedbackGiven: session
-        ? db.select({ id: feedback.id }).from(feedback).where(eq(feedback.sessionId, session.id)).get() !==
-          undefined
-        : false,
-      branding: branding(db),
+      feedbackGiven: fb.length > 0,
+      branding: await branding(db),
     };
   });
 
   app.post('/api/public/orders', { config: limit(20) }, async (req, reply) => {
-    const d = device(req);
+    const d = await device(req);
     const body = PlaceOrderBody.parse(req.body);
-    const placed = placeCustomerOrder(db, d, body.idempotencyKey, body.items);
+    const placed = await placeCustomerOrder(db, d, body.idempotencyKey, body.items);
     if (placed.created) app.notify.changed('orders', placed.tableId);
     reply.status(placed.created ? 201 : 200);
     return { orderId: placed.orderId, status: placed.status };
   });
 
   app.post('/api/public/orders/:id/cancel', { config: limit(20) }, async (req) => {
-    const d = device(req);
-    const { tableId } = cancelOwnOrder(db, d, parseId(req));
+    const d = await device(req);
+    const { tableId } = await cancelOwnOrder(db, d, parseId(req));
     app.notify.changed('orders', tableId);
     return { ok: true };
   });
 
   app.post('/api/public/calls', { config: limit(10) }, async (req) => {
-    const d = device(req);
+    const d = await device(req);
     const { type } = CallBody.parse(req.body);
-    const sessionId = deviceOpenSession(db, d, false);
+    const sessionId = await deviceOpenSession(db, d, false);
     if (type === 'BILL' && sessionId === null) throw conflict('Order something first.');
     // One open call per type per table: repeated taps do nothing (FR-9).
-    const r = db
+    const added = await db
       .insert(tableCalls)
       .values({ tableId: d.tableId, sessionId, type })
       .onConflictDoNothing()
-      .run();
-    if (r.changes > 0) app.notify.changed('calls', d.tableId);
+      .returning({ id: tableCalls.id });
+    if (added.length > 0) app.notify.changed('calls', d.tableId);
     return { ok: true };
   });
 
   app.post('/api/public/feedback', { config: limit(10) }, async (req) => {
-    const d = device(req);
+    const d = await device(req);
     const body = FeedbackBody.parse(req.body);
-    const session = d.sessionId
-      ? db.select().from(tableSessions).where(eq(tableSessions.id, d.sessionId)).get()
-      : undefined;
+    const [session] = d.sessionId
+      ? await db.select().from(tableSessions).where(eq(tableSessions.id, d.sessionId))
+      : [];
     if (!session || session.status !== 'CLOSED') throw conflict('Feedback opens after the bill is paid.');
-    const r = db
+    const added = await db
       .insert(feedback)
       .values({ sessionId: session.id, rating: body.rating, comment: body.comment })
       .onConflictDoNothing()
-      .run();
-    if (r.changes === 0) throw conflict('Thank you, feedback for this visit was already sent.');
+      .returning({ id: feedback.id });
+    if (added.length === 0) throw conflict('Thank you, feedback for this visit was already sent.');
     app.notify.changed('tables');
     return { ok: true };
   });

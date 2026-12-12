@@ -68,7 +68,7 @@ describe('menu management (FR-50, 52, 59)', () => {
     ]);
     const pub = (await app.inject({ method: 'GET', url: '/api/public/menu' })).json();
     expect(pub.items.find((i: { id: number }) => i.id === id).sizes).toHaveLength(1);
-    const change = db.select().from(auditLog).where(eq(auditLog.action, 'menu.price_change')).get();
+    const change = (await db.select().from(auditLog).where(eq(auditLog.action, 'menu.price_change')))[0];
     expect(change?.details).toMatchObject({ from: 800, to: 850 });
   });
 
@@ -201,15 +201,15 @@ describe('settings and branding (FR-57)', () => {
 describe('reports, audit and feedback (FR-55, 56, 58)', () => {
   it('daily report matches the paid bills; audit and feedback are listed', async () => {
     const { app, admin, db } = await setup();
-    const phone = await Phone.join(app, tableToken(db));
+    const phone = await Phone.join(app, await tableToken(db));
     const o = (
       await phone.order([
-        { sizeId: size(db, 'Chicken Tikka'), qty: 2 },
-        { sizeId: size(db, 'Sweet Lassi'), qty: 1 },
+        { sizeId: await size(db, 'Chicken Tikka'), qty: 2 },
+        { sizeId: await size(db, 'Sweet Lassi'), qty: 1 },
       ])
     ).json();
     await admin.post(`/api/orders/${o.orderId}/confirm`);
-    const sessionId = db.select().from(tableSessions).get()!.id;
+    const sessionId = (await db.select().from(tableSessions))[0]!.id;
     const bill = (await admin.get(`/api/sessions/${sessionId}/bill`)).json();
     const lassi = bill.lines.find((l: { name: string }) => l.name === 'Sweet Lassi');
     await admin.post(`/api/items/${lassi.id}/cancel`, { reason: 'Out of yoghurt' });
@@ -255,7 +255,7 @@ describe('demo reset (FR-71)', () => {
     const { app, admin, db } = await setup();
     await admin.post('/api/admin/tables', { label: 'Extra' });
     expect((await admin.post('/api/admin/demo-reset')).statusCode).toBe(200);
-    expect(db.select().from(auditLog).all()).toHaveLength(0);
+    expect(await db.select().from(auditLog)).toHaveLength(0);
     const again = await Staff.as(app, 'admin');
     expect((await again.get('/api/admin/tables')).json()).toHaveLength(10);
   });

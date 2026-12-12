@@ -10,6 +10,8 @@ waiter, station (kitchen), cashier and admin screens update live. Currency: PKR.
 ```bash
 npm install
 cp .env.example .env      # then set SESSION_SECRET to a long random string
+                          # and DATABASE_URL to your Supabase "Session pooler" URI
+                          # (without it, the app uses a local PGlite database in data/pglite)
 npm run dev               # API on :3000, web app on http://localhost:5173
 ```
 To open the customer menu from a phone, connect it to the same Wi-Fi and use the PC's local IP address, for example `http://192.168.1.20:5173`.
@@ -24,6 +26,7 @@ To open the customer menu from a phone, connect it to the same Wi-Fi and use the
 | `npm run build` then `npm start` | Production build and server |
 | `npm run db:reset` | Erase the database and load the demo restaurant (demo reset) |
 | `npm run db:backup` | Write a database backup now (the server also writes one daily) |
+| `npm run db:restore -- <file>` | Replace everything in the database with a backup file |
 | `npm run db:generate` | Create a migration after changing `server/db/schema.ts` |
 
 ## Demo data
@@ -51,8 +54,6 @@ Staff usernames: `admin`, `cashier`, `waiter`, `grill`, `karahi`, `pizza`, `drin
 **After the meeting:** Admin → Settings → **Reset demo data** (or `npm run db:reset`).
 
 ## Backups and restore (NFR-9)
-The server writes a backup to `data/backups/` one minute after starting and then every 24 hours, keeping the last 14. `npm run db:backup` writes one immediately.
+The server writes a backup to `data/backups/` (or `BACKUP_DIR`) one minute after starting and then every 24 hours, keeping the last 14. `npm run db:backup` writes one immediately. A backup is one JSON file with every row of every table.
 
-To restore: stop the server, copy the chosen `data/backups/restaurant-<date>.db` over `data/restaurant.db` (delete `restaurant.db-wal` and `restaurant.db-shm` if present), start the server. The automated test `server/realtime.test.ts` ("a backup file opens as a working copy of the database") checks that a backup opens with all its data.
-
-Project documents are in `docs/` (requirements, design, decisions, progress, test plan).
+To restore: stop the server, run `npm run db:restore -- data/backups/restaurant-<date>.json` (it replaces everything in the database `DATABASE_URL` points at), start the server. The automated test `server/realtime.test.ts` ("a backup restores into an empty database...") checks a full backup and restore. Supabase also keeps its own daily backups on paid plans.

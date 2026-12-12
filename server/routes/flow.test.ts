@@ -23,12 +23,12 @@ describe('customer join and menu (FR-1, FR-2)', () => {
     const ok = await app.inject({
       method: 'POST',
       url: '/api/public/join',
-      payload: { tableToken: tableToken(db) },
+      payload: { tableToken: await tableToken(db) },
     });
     expect(ok.statusCode).toBe(200);
     expect(ok.json().table.label).toBe('T1');
     expect(ok.json().deviceKey).toMatch(/^[\w-]{22}$/); // 128 bits
-    const stored = db.select().from(devices).all();
+    const stored = await db.select().from(devices);
     expect(stored[0]!.keyHash).not.toBe(ok.json().deviceKey);
 
     const bad = await app.inject({
@@ -42,7 +42,7 @@ describe('customer join and menu (FR-1, FR-2)', () => {
 
   it('a regenerated code stops working', async () => {
     const { app, db } = await setup();
-    const old = tableToken(db);
+    const old = await tableToken(db);
     const admin = await Staff.as(app, 'admin');
     const r = await admin.post('/api/admin/tables/1/regenerate-qr');
     expect(r.json().qrToken).not.toBe(old);
@@ -52,7 +52,7 @@ describe('customer join and menu (FR-1, FR-2)', () => {
 
   it('the menu shows sold-out items and branding', async () => {
     const { app, db } = await setup();
-    db.update(menuItems).set({ soldOut: true }).where(eq(menuItems.name, 'Mutton Chops')).run();
+    await db.update(menuItems).set({ soldOut: true }).where(eq(menuItems.name, 'Mutton Chops'));
     const menu = (await app.inject({ method: 'GET', url: '/api/public/menu' })).json();
     expect(menu.branding.restaurantName).toBe('Lahori Dera');
     expect(menu.items.find((i: { name: string }) => i.name === 'Mutton Chops').soldOut).toBe(true);
@@ -63,10 +63,10 @@ describe('customer join and menu (FR-1, FR-2)', () => {
 describe('placing orders (FR-4, FR-5, A-5)', () => {
   it('server prices the order and ignores client prices', async () => {
     const { app, db } = await setup();
-    const phone = await Phone.join(app, tableToken(db));
+    const phone = await Phone.join(app, await tableToken(db));
     const res = await phone.order([
-      { sizeId: size(db, 'Chicken Tikka'), qty: 2, price: 1, unitPrice: 1, total: 1 },
-      { sizeId: size(db, 'Margherita', 'Large'), qty: 1, note: 'extra crispy' },
+      { sizeId: await size(db, 'Chicken Tikka'), qty: 2, price: 1, unitPrice: 1, total: 1 },
+      { sizeId: await size(db, 'Margherita', 'Large'), qty: 1, note: 'extra crispy' },
     ]);
     expect(res.statusCode).toBe(201);
     expect(res.json().status).toBe('PENDING');
@@ -78,29 +78,29 @@ describe('placing orders (FR-4, FR-5, A-5)', () => {
 
   it('the same idempotency key creates exactly one order', async () => {
     const { app, db } = await setup();
-    const phone = await Phone.join(app, tableToken(db));
+    const phone = await Phone.join(app, await tableToken(db));
     const key = idem();
-    const items = [{ sizeId: size(db, 'Sweet Lassi'), qty: 1 }];
+    const items = [{ sizeId: await size(db, 'Sweet Lassi'), qty: 1 }];
     const a = await phone.order(items, key);
     const b = await phone.order(items, key);
     expect(a.statusCode).toBe(201);
     expect(b.statusCode).toBe(200);
     expect(b.json().orderId).toBe(a.json().orderId);
-    expect(db.select().from(orders).all()).toHaveLength(1);
+    expect(await db.select().from(orders)).toHaveLength(1);
   });
 
   it('rejects sold-out and unknown items', async () => {
     const { app, db } = await setup();
-    const phone = await Phone.join(app, tableToken(db));
-    db.update(menuItems).set({ soldOut: true }).where(eq(menuItems.name, 'Kheer')).run();
-    const sold = await phone.order([{ sizeId: size(db, 'Kheer'), qty: 1 }]);
+    const phone = await Phone.join(app, await tableToken(db));
+    await db.update(menuItems).set({ soldOut: true }).where(eq(menuItems.name, 'Kheer'));
+    const sold = await phone.order([{ sizeId: await size(db, 'Kheer'), qty: 1 }]);
     expect(sold.statusCode).toBe(409);
     expect(sold.json().error.code).toBe('SOLD_OUT');
     const unknown = await phone.order([{ sizeId: 99999, qty: 1 }]);
     expect(unknown.statusCode).toBe(400);
-    const tooMany = await phone.order([{ sizeId: size(db, 'Kheer'), qty: 21 }]);
+    const tooMany = await phone.order([{ sizeId: await size(db, 'Kheer'), qty: 21 }]);
     expect(tooMany.statusCode).toBe(400);
-    expect(db.select().from(tableSessions).all()).toHaveLength(0); // nothing half-created
+    expect(await db.select().from(tableSessions)).toHaveLength(0); // nothing half-created
   });
 
   it('refuses requests without a valid device key', async () => {
@@ -115,11 +115,11 @@ describe('placing orders (FR-4, FR-5, A-5)', () => {
 
   it('two phones at one table share one visit and one bill (A-3)', async () => {
     const { app, db } = await setup();
-    const a = await Phone.join(app, tableToken(db));
-    const b = await Phone.join(app, tableToken(db));
-    await a.order([{ sizeId: size(db, 'Plain Naan'), qty: 2 }]);
-    await b.order([{ sizeId: size(db, 'Plain Naan'), qty: 1 }]);
-    expect(db.select().from(tableSessions).all()).toHaveLength(1);
+    const a = await Phone.join(app, await tableToken(db));
+    const b = await Phone.join(app, await tableToken(db));
+    await a.order([{ sizeId: await size(db, 'Plain Naan'), qty: 2 }]);
+    await b.order([{ sizeId: await size(db, 'Plain Naan'), qty: 1 }]);
+    expect(await db.select().from(tableSessions)).toHaveLength(1);
     const s = await b.session();
     expect(s.orders).toHaveLength(2);
     expect(s.orders.map((o: { mine: boolean }) => o.mine)).toEqual([false, true]);
@@ -129,9 +129,9 @@ describe('placing orders (FR-4, FR-5, A-5)', () => {
 describe('waiter confirm / reject (FR-20, A-5)', () => {
   it('confirming sends items to stations, trusts the phone, and is logged', async () => {
     const { app, db } = await setup();
-    const phone = await Phone.join(app, tableToken(db));
+    const phone = await Phone.join(app, await tableToken(db));
     const waiter = await Staff.as(app, 'waiter');
-    const o = (await phone.order([{ sizeId: size(db, 'Chicken Tikka'), qty: 1 }])).json();
+    const o = (await phone.order([{ sizeId: await size(db, 'Chicken Tikka'), qty: 1 }])).json();
 
     const pending = (await waiter.get('/api/waiter/pending')).json();
     expect(pending).toHaveLength(1);
@@ -145,22 +145,24 @@ describe('waiter confirm / reject (FR-20, A-5)', () => {
     const s = await phone.session();
     expect(s.trusted).toBe(true);
     expect(s.orders[0].items[0].status).toBe('NEW');
-    const log = db.select().from(auditLog).where(eq(auditLog.action, 'order.confirm')).all();
+    const log = await db.select().from(auditLog).where(eq(auditLog.action, 'order.confirm'));
     expect(log).toHaveLength(1);
 
     // The next order from this phone skips confirmation (FR-8).
-    const next = await phone.order([{ sizeId: size(db, 'Sweet Lassi'), qty: 1 }]);
+    const next = await phone.order([{ sizeId: await size(db, 'Sweet Lassi'), qty: 1 }]);
     expect(next.json().status).toBe('CONFIRMED');
     // A new phone at the same table still needs confirmation.
-    const other = await Phone.join(app, tableToken(db));
-    expect((await other.order([{ sizeId: size(db, 'Sweet Lassi'), qty: 1 }])).json().status).toBe('PENDING');
+    const other = await Phone.join(app, await tableToken(db));
+    expect((await other.order([{ sizeId: await size(db, 'Sweet Lassi'), qty: 1 }])).json().status).toBe(
+      'PENDING',
+    );
   });
 
   it('rejection needs a reason and is shown to the customer', async () => {
     const { app, db } = await setup();
-    const phone = await Phone.join(app, tableToken(db));
+    const phone = await Phone.join(app, await tableToken(db));
     const waiter = await Staff.as(app, 'waiter');
-    const o = (await phone.order([{ sizeId: size(db, 'Chicken Tikka'), qty: 1 }])).json();
+    const o = (await phone.order([{ sizeId: await size(db, 'Chicken Tikka'), qty: 1 }])).json();
     expect((await waiter.post(`/api/orders/${o.orderId}/reject`, {})).statusCode).toBe(400);
     expect((await waiter.post(`/api/orders/${o.orderId}/reject`, { reason: 'Prank order' })).statusCode).toBe(
       200,
@@ -168,13 +170,13 @@ describe('waiter confirm / reject (FR-20, A-5)', () => {
     const s = await phone.session();
     expect(s.orders[0]).toMatchObject({ status: 'REJECTED', rejectReason: 'Prank order' });
     expect(s.bill.total).toBe(0);
-    expect(db.select().from(auditLog).where(eq(auditLog.action, 'order.reject')).all()).toHaveLength(1);
+    expect(await db.select().from(auditLog).where(eq(auditLog.action, 'order.reject'))).toHaveLength(1);
   });
 
   it('station staff cannot confirm orders', async () => {
     const { app, db } = await setup();
-    const phone = await Phone.join(app, tableToken(db));
-    const o = (await phone.order([{ sizeId: size(db, 'Chicken Tikka'), qty: 1 }])).json();
+    const phone = await Phone.join(app, await tableToken(db));
+    const o = (await phone.order([{ sizeId: await size(db, 'Chicken Tikka'), qty: 1 }])).json();
     const grill = await Staff.as(app, 'grill');
     expect((await grill.post(`/api/orders/${o.orderId}/confirm`)).statusCode).toBe(403);
   });
@@ -183,14 +185,14 @@ describe('waiter confirm / reject (FR-20, A-5)', () => {
 describe('customer cancel (FR-7)', () => {
   it('works only while waiting for confirmation, and only for own orders', async () => {
     const { app, db } = await setup();
-    const phone = await Phone.join(app, tableToken(db));
-    const other = await Phone.join(app, tableToken(db));
+    const phone = await Phone.join(app, await tableToken(db));
+    const other = await Phone.join(app, await tableToken(db));
     const waiter = await Staff.as(app, 'waiter');
-    const a = (await phone.order([{ sizeId: size(db, 'Plain Naan'), qty: 1 }])).json();
+    const a = (await phone.order([{ sizeId: await size(db, 'Plain Naan'), qty: 1 }])).json();
     expect((await other.req('POST', `/api/public/orders/${a.orderId}/cancel`)).statusCode).toBe(403);
     expect((await phone.req('POST', `/api/public/orders/${a.orderId}/cancel`)).statusCode).toBe(200);
 
-    const b = (await phone.order([{ sizeId: size(db, 'Plain Naan'), qty: 1 }])).json();
+    const b = (await phone.order([{ sizeId: await size(db, 'Plain Naan'), qty: 1 }])).json();
     await waiter.post(`/api/orders/${b.orderId}/confirm`);
     const late = await phone.req('POST', `/api/public/orders/${b.orderId}/cancel`);
     expect(late.statusCode).toBe(409);
@@ -202,12 +204,12 @@ describe('customer cancel (FR-7)', () => {
 describe('stations (FR-30, FR-31) and serving (FR-21)', () => {
   it('each station sees only its own items and moves them forward one step at a time', async () => {
     const { app, db } = await setup();
-    const phone = await Phone.join(app, tableToken(db));
+    const phone = await Phone.join(app, await tableToken(db));
     const waiter = await Staff.as(app, 'waiter');
     const o = (
       await phone.order([
-        { sizeId: size(db, 'Chicken Tikka'), qty: 1 },
-        { sizeId: size(db, 'Margherita', 'Small'), qty: 1 },
+        { sizeId: await size(db, 'Chicken Tikka'), qty: 1 },
+        { sizeId: await size(db, 'Margherita', 'Small'), qty: 1 },
       ])
     ).json();
     const grill = await Staff.as(app, 'grill');
@@ -246,7 +248,7 @@ describe('stations (FR-30, FR-31) and serving (FR-21)', () => {
 describe('calls (FR-9, FR-22)', () => {
   it('one open call per type per table; handled clears it for everyone', async () => {
     const { app, db } = await setup();
-    const phone = await Phone.join(app, tableToken(db));
+    const phone = await Phone.join(app, await tableToken(db));
     const waiter = await Staff.as(app, 'waiter');
     // Bill cannot be requested before ordering.
     expect((await phone.req('POST', '/api/public/calls', { type: 'BILL' })).statusCode).toBe(409);
@@ -265,16 +267,16 @@ async function servedTable(
   app: Awaited<ReturnType<typeof setup>>['app'],
   db: Awaited<ReturnType<typeof setup>>['db'],
 ) {
-  const phone = await Phone.join(app, tableToken(db));
+  const phone = await Phone.join(app, await tableToken(db));
   const waiter = await Staff.as(app, 'waiter');
   const o = (
     await phone.order([
-      { sizeId: size(db, 'Chicken Karahi', 'Full'), qty: 1 },
-      { sizeId: size(db, 'Plain Naan'), qty: 4 },
+      { sizeId: await size(db, 'Chicken Karahi', 'Full'), qty: 1 },
+      { sizeId: await size(db, 'Plain Naan'), qty: 4 },
     ])
   ).json();
   await waiter.post(`/api/orders/${o.orderId}/confirm`);
-  return { phone, waiter, sessionId: db.select().from(tableSessions).get()!.id };
+  return { phone, waiter, sessionId: (await db.select().from(tableSessions))[0]!.id };
 }
 
 describe('cashier (FR-40..45)', () => {
@@ -339,11 +341,7 @@ describe('cashier (FR-40..45)', () => {
     expect(customer.bill).toEqual(staffBlind(bill));
     expect(customer.bill.discounts.every((d: { staffName: string }) => d.staffName === '')).toBe(true);
 
-    const actions = db
-      .select({ a: auditLog.action })
-      .from(auditLog)
-      .all()
-      .map((r) => r.a);
+    const actions = (await db.select({ a: auditLog.action }).from(auditLog)).map((r) => r.a);
     expect(actions.filter((a) => a === 'item.cancel')).toHaveLength(1);
     expect(actions.filter((a) => a === 'discount.add')).toHaveLength(2);
   });
@@ -354,8 +352,8 @@ describe('cashier (FR-40..45)', () => {
     const cashier = await Staff.as(app, 'cashier');
 
     // A second phone with an unconfirmed order blocks payment.
-    const other = await Phone.join(app, tableToken(db));
-    const pend = (await other.order([{ sizeId: size(db, 'Sweet Lassi'), qty: 1 }])).json();
+    const other = await Phone.join(app, await tableToken(db));
+    const pend = (await other.order([{ sizeId: await size(db, 'Sweet Lassi'), qty: 1 }])).json();
     const blocked = await cashier.post(`/api/sessions/${sessionId}/pay`, {
       method: 'CASH',
       confirmUnserved: true,
@@ -376,7 +374,7 @@ describe('cashier (FR-40..45)', () => {
     expect((await cashier.post(`/api/sessions/${sessionId}/pay`, { method: 'CASH' })).statusCode).toBe(409);
 
     // FR-12: the old phone cannot order any more, but can still see the bill and give feedback.
-    const late = await phone.order([{ sizeId: size(db, 'Sweet Lassi'), qty: 1 }]);
+    const late = await phone.order([{ sizeId: await size(db, 'Sweet Lassi'), qty: 1 }]);
     expect(late.statusCode).toBe(410);
     expect(late.json().error.code).toBe('VISIT_ENDED');
     const s = await phone.session();
@@ -395,12 +393,12 @@ describe('cashier (FR-40..45)', () => {
     expect((await phone.session()).feedbackGiven).toBe(true);
 
     // The table is free; scanning again starts a new visit.
-    const fresh = await Phone.join(app, tableToken(db));
+    const fresh = await Phone.join(app, await tableToken(db));
     expect((await fresh.session()).session).toBeNull();
     expect((await cashier.get('/api/tables')).json()[0].sessionId).toBeNull();
 
     // Payment audit row.
-    expect(db.select().from(auditLog).where(eq(auditLog.action, 'payment.record')).all()).toHaveLength(1);
+    expect(await db.select().from(auditLog).where(eq(auditLog.action, 'payment.record'))).toHaveLength(1);
   });
 
   it('feedback before payment is refused', async () => {
@@ -412,7 +410,7 @@ describe('cashier (FR-40..45)', () => {
   it('price changes after ordering do not change the bill (NFR-2)', async () => {
     const { app, db } = await setup();
     const { sessionId } = await servedTable(app, db);
-    db.update(itemSizes).set({ price: 9999 }).run();
+    await db.update(itemSizes).set({ price: 9999 });
     const cashier = await Staff.as(app, 'cashier');
     expect((await cashier.get(`/api/sessions/${sessionId}/bill`)).json().total).toBe(3240);
   });
@@ -427,13 +425,13 @@ describe('cashier (FR-40..45)', () => {
     const res = await cashier.post('/api/cash-closing', { countedCash: 3200, note: 'Short 40' });
     expect(res.json().closing).toMatchObject({ countedCash: 3200, expectedCash: 3240, difference: -40 });
     expect((await cashier.post('/api/cash-closing', { countedCash: 1 })).statusCode).toBe(409);
-    expect(db.select().from(auditLog).where(eq(auditLog.action, 'cash.closing')).all()).toHaveLength(1);
+    expect(await db.select().from(auditLog).where(eq(auditLog.action, 'cash.closing'))).toHaveLength(1);
   });
 
   it('cashier can mark an item sold out; the menu reflects it (FR-51)', async () => {
     const { app, db } = await setup();
     const cashier = await Staff.as(app, 'cashier');
-    const id = db.select().from(menuItems).where(eq(menuItems.name, 'Kheer')).get()!.id;
+    const id = (await db.select().from(menuItems).where(eq(menuItems.name, 'Kheer')))[0]!.id;
     expect((await cashier.post(`/api/menu-items/${id}/sold-out`, { soldOut: true })).statusCode).toBe(200);
     const menu = (await app.inject({ method: 'GET', url: '/api/public/menu' })).json();
     expect(menu.items.find((i: { name: string }) => i.name === 'Kheer').soldOut).toBe(true);
@@ -450,7 +448,7 @@ describe('waiter orders for a table (FR-23)', () => {
     const body = {
       tableId: 3,
       idempotencyKey: key,
-      items: [{ sizeId: size(db, 'Seekh Kabab', '8 pcs'), qty: 1 }],
+      items: [{ sizeId: await size(db, 'Seekh Kabab', '8 pcs'), qty: 1 }],
     };
     const a = await waiter.post('/api/staff-orders', body);
     const b = await waiter.post('/api/staff-orders', body);
@@ -462,7 +460,7 @@ describe('waiter orders for a table (FR-23)', () => {
       tableLabel: 'T3',
       qty: 1,
     });
-    const log = db.select().from(auditLog).where(eq(auditLog.action, 'order.staff_place')).all();
+    const log = await db.select().from(auditLog).where(eq(auditLog.action, 'order.staff_place'));
     expect(log).toHaveLength(1);
     expect(log[0]!.details).toMatchObject({ tableId: 3, total: 1350 });
     expect(

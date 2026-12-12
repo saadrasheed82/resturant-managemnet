@@ -3,7 +3,8 @@ import { defineConfig, devices } from '@playwright/test';
 // End-to-end tests run against their own database, reset to the demo data on each run.
 const env = {
   PORT: '3100',
-  DATABASE_PATH: './data/e2e.db',
+  // A local PGlite database, never the Supabase one: e2e tests reset the data constantly.
+  DATABASE_URL: './data/e2e-pg',
   SESSION_SECRET: 'e2e-secret-not-for-production',
   DEMO_MODE: 'true',
   NODE_ENV: 'test',

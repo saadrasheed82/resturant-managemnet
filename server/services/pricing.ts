@@ -30,7 +30,7 @@ export interface PricedOrder {
  * inactive items or sizes, and 409 SOLD_OUT naming the sold-out items.
  * Pass a transaction as `db` so the prices read are the ones the order is saved with.
  */
-export function priceOrder(db: Conn, input: readonly OrderLineInput[]): PricedOrder {
+export async function priceOrder(db: Conn, input: readonly OrderLineInput[]): Promise<PricedOrder> {
   const parsed = orderLinesInput.safeParse(input);
   if (!parsed.success) {
     const first = parsed.error.issues[0];
@@ -39,7 +39,7 @@ export function priceOrder(db: Conn, input: readonly OrderLineInput[]): PricedOr
   const lines = parsed.data;
 
   const sizeIds = [...new Set(lines.map((l) => l.sizeId))];
-  const rows = db
+  const rows = await db
     .select({
       sizeId: itemSizes.id,
       sizeName: itemSizes.name,
@@ -53,8 +53,7 @@ export function priceOrder(db: Conn, input: readonly OrderLineInput[]): PricedOr
     })
     .from(itemSizes)
     .innerJoin(menuItems, eq(itemSizes.menuItemId, menuItems.id))
-    .where(inArray(itemSizes.id, sizeIds))
-    .all();
+    .where(inArray(itemSizes.id, sizeIds));
   const bySize = new Map(rows.map((r) => [r.sizeId, r]));
 
   const unavailable = sizeIds.filter((id) => {

@@ -18,11 +18,7 @@ describe('load (NFR-8)', () => {
     const admin = await Staff.as(app, 'admin');
     // The demo has 10 tables; add 5 more.
     for (let n = 11; n <= 15; n++) await admin.post('/api/admin/tables', { label: `T${n}`, active: true });
-    const tokens = db
-      .select()
-      .from(diningTables)
-      .all()
-      .map((t) => t.qrToken);
+    const tokens = (await db.select().from(diningTables).orderBy(diningTables.id)).map((t) => t.qrToken);
     expect(tokens).toHaveLength(15);
 
     const phones = await Promise.all(tokens.map((t) => Phone.join(app, t)));
@@ -52,9 +48,9 @@ describe('load (NFR-8)', () => {
       drinks: '/api/station/items',
     };
     const items = [
-      { sizeId: size(db, 'Chicken Tikka'), qty: 2 },
-      { sizeId: size(db, 'Margherita', 'Large'), qty: 1 },
-      { sizeId: size(db, 'Mint Margarita'), qty: 3 },
+      { sizeId: await size(db, 'Chicken Tikka'), qty: 2 },
+      { sizeId: await size(db, 'Margherita', 'Large'), qty: 1 },
+      { sizeId: await size(db, 'Mint Margarita'), qty: 3 },
     ];
 
     const started = Date.now();
@@ -68,7 +64,7 @@ describe('load (NFR-8)', () => {
     const elapsed = Date.now() - started;
 
     expect(results.map((r) => r.statusCode).filter((c) => c >= 300)).toEqual([]);
-    expect(db.select().from(orders).all()).toHaveLength(15);
+    expect(await db.select().from(orders)).toHaveLength(15);
     expect(elapsed).toBeLessThan(5000);
 
     const pending = (await staff[0]!.get('/api/waiter/pending')).json();
@@ -78,11 +74,7 @@ describe('load (NFR-8)', () => {
   it('one phone spamming is still limited, without blocking other phones on the same Wi-Fi (NFR-5)', async () => {
     const { app, db } = await testApp();
     close = () => app.close();
-    const tokens = db
-      .select()
-      .from(diningTables)
-      .all()
-      .map((t) => t.qrToken);
+    const tokens = (await db.select().from(diningTables).orderBy(diningTables.id)).map((t) => t.qrToken);
     const spammer = await Phone.join(app, tokens[0]!);
     const neighbour = await Phone.join(app, tokens[1]!);
     const codes: number[] = [];

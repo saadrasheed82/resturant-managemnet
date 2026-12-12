@@ -24,11 +24,11 @@ export function attachRealtime(app: FastifyInstance): Notifier {
     io.close();
   });
 
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     try {
       const auth = socket.handshake.auth as { deviceKey?: unknown };
       if (typeof auth.deviceKey === 'string') {
-        const device = findDevice(app.db, auth.deviceKey);
+        const device = await findDevice(app.db, auth.deviceKey);
         if (!device) return next(new Error('UNAUTHORIZED'));
         void socket.join(`table:${device.tableId}`);
         return next();
@@ -36,7 +36,7 @@ export function attachRealtime(app: FastifyInstance): Notifier {
       const cookies = app.parseCookie(socket.handshake.headers.cookie ?? '');
       const raw = cookies[SESSION_COOKIE];
       const unsigned = raw ? app.unsignCookie(raw) : null;
-      const user = unsigned?.valid && unsigned.value ? findSessionStaff(app.db, unsigned.value) : null;
+      const user = unsigned?.valid && unsigned.value ? await findSessionStaff(app.db, unsigned.value) : null;
       if (!user) return next(new Error('UNAUTHORIZED'));
       void socket.join('staff');
       return next();

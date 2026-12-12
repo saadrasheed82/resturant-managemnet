@@ -1,6 +1,8 @@
-// Database schema. Money columns are integer PKR (no paisa). Times are UTC epoch milliseconds.
+// Database schema (PostgreSQL, hosted on Supabase). Money columns are integer PKR (no paisa).
+// Times are timestamptz. Row Level Security is on for every table with no policies: Supabase's
+// public REST API cannot read or write anything, only the server's direct connection can (D-14).
 import { sql } from 'drizzle-orm';
-import { sqliteTable, integer, text, uniqueIndex, index } from 'drizzle-orm/sqlite-core';
+import { pgTable, integer, text, boolean, timestamp, jsonb, uniqueIndex, index } from 'drizzle-orm/pg-core';
 import {
   ROLES,
   ITEM_STATUSES,
@@ -12,55 +14,54 @@ import {
   PAYMENT_METHODS,
 } from '../../shared/enums.js';
 
-const id = () => integer('id').primaryKey({ autoIncrement: true });
-const createdAt = () =>
-  integer('created_at', { mode: 'timestamp_ms' })
-    .notNull()
-    .default(sql`(cast(unixepoch('subsec') * 1000 as integer))`);
+const id = () => integer('id').primaryKey().generatedByDefaultAsIdentity();
+const ts = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
+const createdAt = () => ts('created_at').notNull().defaultNow();
+const flag = (name: string, value: boolean) => boolean(name).notNull().default(value);
 
-export const settings = sqliteTable('settings', {
+export const settings = pgTable('settings', {
   id: integer('id').primaryKey(), // always 1
   restaurantName: text('restaurant_name').notNull(),
   logoUrl: text('logo_url'),
   accentColor: text('accent_color').notNull().default('#b45309'),
   businessDayCutoff: text('business_day_cutoff').notNull().default('04:00'), // HH:MM, Asia/Karachi
   googleReviewUrl: text('google_review_url'),
-});
+}).enableRLS();
 
-export const stations = sqliteTable('stations', {
+export const stations = pgTable('stations', {
   id: id(),
   name: text('name').notNull().unique(),
   delayMinutes: integer('delay_minutes').notNull().default(15),
-  active: integer('active', { mode: 'boolean' }).notNull().default(true),
-});
+  active: flag('active', true),
+}).enableRLS();
 
-export const staff = sqliteTable('staff', {
+export const staff = pgTable('staff', {
   id: id(),
   name: text('name').notNull(),
   username: text('username').notNull().unique(),
   passwordHash: text('password_hash').notNull(),
   role: text('role', { enum: ROLES }).notNull(),
   stationId: integer('station_id').references(() => stations.id),
-  active: integer('active', { mode: 'boolean' }).notNull().default(true),
+  active: flag('active', true),
   createdAt: createdAt(),
-});
+}).enableRLS();
 
-export const staffSessions = sqliteTable('staff_sessions', {
+export const staffSessions = pgTable('staff_sessions', {
   id: text('id').primaryKey(), // SHA-256 of the cookie token; the token itself is never stored
   staffId: integer('staff_id')
     .notNull()
     .references(() => staff.id),
-  expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
-});
+  expiresAt: ts('expires_at').notNull(),
+}).enableRLS();
 
-export const categories = sqliteTable('categories', {
+export const categories = pgTable('categories', {
   id: id(),
   name: text('name').notNull(),
   sortOrder: integer('sort_order').notNull().default(0),
-  active: integer('active', { mode: 'boolean' }).notNull().default(true),
-});
+  active: flag('active', true),
+}).enableRLS();
 
-export const menuItems = sqliteTable('menu_items', {
+export const menuItems = pgTable('menu_items', {
   id: id(),
   categoryId: integer('category_id')
     .notNull()
@@ -71,12 +72,12 @@ export const menuItems = sqliteTable('menu_items', {
   name: text('name').notNull(),
   description: text('description').notNull().default(''),
   imageUrl: text('image_url'),
-  soldOut: integer('sold_out', { mode: 'boolean' }).notNull().default(false),
-  active: integer('active', { mode: 'boolean' }).notNull().default(true),
+  soldOut: flag('sold_out', false),
+  active: flag('active', true),
   sortOrder: integer('sort_order').notNull().default(0),
-});
+}).enableRLS();
 
-export const itemSizes = sqliteTable('item_sizes', {
+export const itemSizes = pgTable('item_sizes', {
   id: id(),
   menuItemId: integer('menu_item_id')
     .notNull()
@@ -84,17 +85,17 @@ export const itemSizes = sqliteTable('item_sizes', {
   name: text('name').notNull(), // "Regular" when the item has only one size
   price: integer('price').notNull(),
   sortOrder: integer('sort_order').notNull().default(0),
-  active: integer('active', { mode: 'boolean' }).notNull().default(true),
-});
+  active: flag('active', true),
+}).enableRLS();
 
-export const diningTables = sqliteTable('dining_tables', {
+export const diningTables = pgTable('dining_tables', {
   id: id(),
   label: text('label').notNull().unique(),
   qrToken: text('qr_token').notNull().unique(),
-  active: integer('active', { mode: 'boolean' }).notNull().default(true),
-});
+  active: flag('active', true),
+}).enableRLS();
 
-export const tableSessions = sqliteTable(
+export const tableSessions = pgTable(
   'table_sessions',
   {
     id: id(),
@@ -102,8 +103,8 @@ export const tableSessions = sqliteTable(
       .notNull()
       .references(() => diningTables.id),
     status: text('status', { enum: SESSION_STATUSES }).notNull().default('OPEN'),
-    openedAt: createdAt(),
-    closedAt: integer('closed_at', { mode: 'timestamp_ms' }),
+    openedAt: ts('opened_at').notNull().defaultNow(),
+    closedAt: ts('closed_at'),
   },
   (t) => [
     // A table can have at most one open visit; the database enforces it even under races.
@@ -111,21 +112,21 @@ export const tableSessions = sqliteTable(
       .on(t.tableId)
       .where(sql`status = 'OPEN'`),
   ],
-);
+).enableRLS();
 
-export const devices = sqliteTable('devices', {
+export const devices = pgTable('devices', {
   id: id(),
   tableId: integer('table_id')
     .notNull()
     .references(() => diningTables.id),
   sessionId: integer('session_id').references(() => tableSessions.id), // null until it joins a visit
   keyHash: text('key_hash').notNull().unique(),
-  trusted: integer('trusted', { mode: 'boolean' }).notNull().default(false),
+  trusted: flag('trusted', false),
   createdAt: createdAt(),
-  expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
-});
+  expiresAt: ts('expires_at').notNull(),
+}).enableRLS();
 
-export const orders = sqliteTable(
+export const orders = pgTable(
   'orders',
   {
     id: id(),
@@ -137,7 +138,7 @@ export const orders = sqliteTable(
     status: text('status', { enum: ORDER_STATUSES }).notNull(),
     idempotencyKey: text('idempotency_key').notNull(),
     confirmedById: integer('confirmed_by_id').references(() => staff.id),
-    confirmedAt: integer('confirmed_at', { mode: 'timestamp_ms' }),
+    confirmedAt: ts('confirmed_at'),
     rejectReason: text('reject_reason'),
     createdAt: createdAt(),
   },
@@ -147,9 +148,9 @@ export const orders = sqliteTable(
     uniqueIndex('orders_staff_idem').on(t.placedByStaffId, t.idempotencyKey),
     index('orders_session').on(t.sessionId),
   ],
-);
+).enableRLS();
 
-export const orderItems = sqliteTable(
+export const orderItems = pgTable(
   'order_items',
   {
     id: id(),
@@ -172,11 +173,11 @@ export const orderItems = sqliteTable(
     qty: integer('qty').notNull(),
     note: text('note').notNull().default(''),
     status: text('status', { enum: ITEM_STATUSES }).notNull(),
-    sentAt: integer('sent_at', { mode: 'timestamp_ms' }), // when it reached the station
-    preparingAt: integer('preparing_at', { mode: 'timestamp_ms' }),
-    readyAt: integer('ready_at', { mode: 'timestamp_ms' }),
-    servedAt: integer('served_at', { mode: 'timestamp_ms' }),
-    cancelledAt: integer('cancelled_at', { mode: 'timestamp_ms' }),
+    sentAt: ts('sent_at'), // when it reached the station
+    preparingAt: ts('preparing_at'),
+    readyAt: ts('ready_at'),
+    servedAt: ts('served_at'),
+    cancelledAt: ts('cancelled_at'),
     cancelReason: text('cancel_reason'),
     cancelledById: integer('cancelled_by_id').references(() => staff.id),
   },
@@ -184,9 +185,9 @@ export const orderItems = sqliteTable(
     index('order_items_order').on(t.orderId),
     index('order_items_station_status').on(t.stationId, t.status),
   ],
-);
+).enableRLS();
 
-export const discounts = sqliteTable('discounts', {
+export const discounts = pgTable('discounts', {
   id: id(),
   sessionId: integer('session_id')
     .notNull()
@@ -200,9 +201,9 @@ export const discounts = sqliteTable('discounts', {
     .notNull()
     .references(() => staff.id),
   createdAt: createdAt(),
-});
+}).enableRLS();
 
-export const payments = sqliteTable('payments', {
+export const payments = pgTable('payments', {
   id: id(),
   sessionId: integer('session_id')
     .notNull()
@@ -215,10 +216,10 @@ export const payments = sqliteTable('payments', {
     .notNull()
     .references(() => staff.id),
   businessDate: text('business_date').notNull(), // YYYY-MM-DD
-  paidAt: createdAt(),
-});
+  paidAt: ts('paid_at').notNull().defaultNow(),
+}).enableRLS();
 
-export const tableCalls = sqliteTable(
+export const tableCalls = pgTable(
   'table_calls',
   {
     id: id(),
@@ -230,16 +231,16 @@ export const tableCalls = sqliteTable(
     status: text('status', { enum: CALL_STATUSES }).notNull().default('OPEN'),
     handledById: integer('handled_by_id').references(() => staff.id),
     createdAt: createdAt(),
-    handledAt: integer('handled_at', { mode: 'timestamp_ms' }),
+    handledAt: ts('handled_at'),
   },
   (t) => [
     uniqueIndex('one_open_call_per_type')
       .on(t.tableId, t.type)
       .where(sql`status = 'OPEN'`),
   ],
-);
+).enableRLS();
 
-export const feedback = sqliteTable('feedback', {
+export const feedback = pgTable('feedback', {
   id: id(),
   sessionId: integer('session_id')
     .notNull()
@@ -248,9 +249,9 @@ export const feedback = sqliteTable('feedback', {
   rating: integer('rating').notNull(),
   comment: text('comment').notNull().default(''),
   createdAt: createdAt(),
-});
+}).enableRLS();
 
-export const cashClosings = sqliteTable('cash_closings', {
+export const cashClosings = pgTable('cash_closings', {
   id: id(),
   businessDate: text('business_date').notNull().unique(),
   expectedCash: integer('expected_cash').notNull(),
@@ -261,20 +262,40 @@ export const cashClosings = sqliteTable('cash_closings', {
     .notNull()
     .references(() => staff.id),
   createdAt: createdAt(),
-});
+}).enableRLS();
 
-export const auditLog = sqliteTable(
+export const auditLog = pgTable(
   'audit_log',
   {
     id: id(),
-    at: integer('at', { mode: 'timestamp_ms' })
-      .notNull()
-      .default(sql`(cast(unixepoch('subsec') * 1000 as integer))`),
+    at: ts('at').notNull().defaultNow(),
     staffId: integer('staff_id').references(() => staff.id),
     action: text('action').notNull(),
     entity: text('entity').notNull(),
     entityId: integer('entity_id'),
-    details: text('details', { mode: 'json' }).$type<Record<string, unknown>>(),
+    details: jsonb('details').$type<Record<string, unknown>>(),
   },
   (t) => [index('audit_at').on(t.at)],
-);
+).enableRLS();
+
+/** Every table, children before parents (reverse it to insert parents first). */
+export const ALL_TABLES = [
+  auditLog,
+  cashClosings,
+  feedback,
+  tableCalls,
+  payments,
+  discounts,
+  orderItems,
+  orders,
+  devices,
+  tableSessions,
+  diningTables,
+  itemSizes,
+  menuItems,
+  categories,
+  staffSessions,
+  staff,
+  stations,
+  settings,
+] as const;

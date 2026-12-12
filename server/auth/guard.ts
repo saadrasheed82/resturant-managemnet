@@ -22,7 +22,7 @@ export function sessionToken(request: FastifyRequest): string | null {
 export function requireRole(...roles: Role[]): preHandlerHookHandler {
   return async function (request: FastifyRequest, _reply: FastifyReply) {
     const token = sessionToken(request);
-    const user = token ? findSessionStaff(this.db, token) : null;
+    const user = token ? await findSessionStaff(this.db, token) : null;
     if (!user) throw unauthorized();
     if (!roles.includes(user.role)) throw forbidden();
     request.staff = user;

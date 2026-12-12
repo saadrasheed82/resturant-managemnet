@@ -64,7 +64,7 @@ describe('staff login (FR-60)', () => {
     const { app, db } = await setup();
     const cookie = await loginAs(app, 'waiter');
     const token = cookie.split('=')[1]!.split('.')[0]!;
-    const rows = db.select().from(staffSessions).all();
+    const rows = await db.select().from(staffSessions);
     expect(rows).toHaveLength(1);
     expect(rows[0]!.id).not.toContain(token);
   });
@@ -87,12 +87,12 @@ describe('staff login (FR-60)', () => {
   it('a deactivated staff member cannot log in and loses existing sessions', async () => {
     const { app, db } = await setup();
     const cookie = await loginAs(app, 'waiter');
-    db.update(staff).set({ active: false }).where(eq(staff.username, 'waiter')).run();
+    await db.update(staff).set({ active: false }).where(eq(staff.username, 'waiter'));
     // Even before sessions are deleted, an inactive account is refused.
     expect((await app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie } })).statusCode).toBe(
       401,
     );
-    const waiter = db.select().from(staff).where(eq(staff.username, 'waiter')).get()!;
+    const waiter = (await db.select().from(staff).where(eq(staff.username, 'waiter')))[0]!;
     deleteStaffSessions(db, waiter.id);
     const res = await app.inject({
       method: 'POST',

@@ -2,6 +2,8 @@ node_modules/
 dist/
 data/*.db
 data/*.db-*
+data/pglite/
+data/e2e-pg/
 .env
 coverage/
 test-results/

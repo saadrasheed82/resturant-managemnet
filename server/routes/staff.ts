@@ -68,15 +68,14 @@ export async function staffRoutes(app: FastifyInstance) {
 
   // ---- Waiter -------------------------------------------------------------------------------
   app.get('/api/waiter/pending', { preHandler: FLOOR }, async (): Promise<PendingOrderView[]> => {
-    const rows = db
+    const rows = await db
       .select({ order: orders, tableId: diningTables.id, tableLabel: diningTables.label })
       .from(orders)
       .innerJoin(tableSessions, eq(tableSessions.id, orders.sessionId))
       .innerJoin(diningTables, eq(diningTables.id, tableSessions.tableId))
       .where(and(eq(orders.status, 'PENDING'), eq(tableSessions.status, 'OPEN')))
-      .orderBy(asc(orders.createdAt), asc(orders.id))
-      .all();
-    const items = itemsOfOrders(
+      .orderBy(asc(orders.createdAt), asc(orders.id));
+    const items = await itemsOfOrders(
       db,
       rows.map((r) => r.order.id),
     );
@@ -102,20 +101,20 @@ export async function staffRoutes(app: FastifyInstance) {
   });
 
   app.post('/api/orders/:id/confirm', { preHandler: FLOOR }, async (req) => {
-    const { tableId } = confirmOrder(db, currentStaff(req), parseId(req));
+    const { tableId } = await confirmOrder(db, currentStaff(req), parseId(req));
     app.notify.changed('orders', tableId);
     return { ok: true };
   });
 
   app.post('/api/orders/:id/reject', { preHandler: FLOOR }, async (req) => {
     const { reason } = ReasonBody.parse(req.body);
-    const { tableId } = rejectOrder(db, currentStaff(req), parseId(req), reason);
+    const { tableId } = await rejectOrder(db, currentStaff(req), parseId(req), reason);
     app.notify.changed('orders', tableId);
     return { ok: true };
   });
 
   app.get('/api/waiter/ready', { preHandler: FLOOR }, async (): Promise<ReadyItemView[]> => {
-    return db
+    const rows = await db
       .select({
         id: orderItems.id,
         tableId: diningTables.id,
@@ -133,19 +132,18 @@ export async function staffRoutes(app: FastifyInstance) {
       .innerJoin(diningTables, eq(diningTables.id, tableSessions.tableId))
       .innerJoin(stations, eq(stations.id, orderItems.stationId))
       .where(and(eq(orderItems.status, 'READY'), eq(tableSessions.status, 'OPEN')))
-      .orderBy(asc(orderItems.readyAt), asc(orderItems.id))
-      .all()
-      .map((r) => ({ ...r, readyAt: r.readyAt?.getTime() ?? 0 }));
+      .orderBy(asc(orderItems.readyAt), asc(orderItems.id));
+    return rows.map((r) => ({ ...r, readyAt: r.readyAt?.getTime() ?? 0 }));
   });
 
   app.post('/api/items/:id/served', { preHandler: FLOOR }, async (req) => {
-    const { tableId } = serveItem(db, parseId(req));
+    const { tableId } = await serveItem(db, parseId(req));
     app.notify.changed('orders', tableId);
     return { ok: true };
   });
 
   app.get('/api/calls', { preHandler: FLOOR }, async (): Promise<CallView[]> => {
-    return db
+    const rows = await db
       .select({
         id: tableCalls.id,
         tableId: tableCalls.tableId,
@@ -156,29 +154,34 @@ export async function staffRoutes(app: FastifyInstance) {
       .from(tableCalls)
       .innerJoin(diningTables, eq(diningTables.id, tableCalls.tableId))
       .where(eq(tableCalls.status, 'OPEN'))
-      .orderBy(asc(tableCalls.createdAt))
-      .all()
-      .map((c) => ({ ...c, createdAt: c.createdAt.getTime() }));
+      .orderBy(asc(tableCalls.createdAt));
+    return rows.map((c) => ({ ...c, createdAt: c.createdAt.getTime() }));
   });
 
   app.post('/api/calls/:id/done', { preHandler: FLOOR }, async (req) => {
     const id = parseId(req);
-    const call = db.select().from(tableCalls).where(eq(tableCalls.id, id)).get();
+    const [call] = await db.select().from(tableCalls).where(eq(tableCalls.id, id));
     if (!call) throw notFound('Call not found');
-    const r = db
+    const done = await db
       .update(tableCalls)
       .set({ status: 'DONE', handledById: currentStaff(req).id, handledAt: new Date() })
       .where(and(eq(tableCalls.id, id), eq(tableCalls.status, 'OPEN')))
-      .run();
-    if (r.changes > 0) app.notify.changed('calls', call.tableId);
+      .returning({ id: tableCalls.id });
+    if (done.length > 0) app.notify.changed('calls', call.tableId);
     return { ok: true };
   });
 
   app.post('/api/staff-orders', { preHandler: FLOOR }, async (req, reply) => {
     const body = StaffOrderBody.parse(req.body);
-    const table = db.select().from(diningTables).where(eq(diningTables.id, body.tableId)).get();
+    const [table] = await db.select().from(diningTables).where(eq(diningTables.id, body.tableId));
     if (!table || !table.active) throw notFound('Table not found');
-    const placed = placeStaffOrder(db, currentStaff(req), body.tableId, body.idempotencyKey, body.items);
+    const placed = await placeStaffOrder(
+      db,
+      currentStaff(req),
+      body.tableId,
+      body.idempotencyKey,
+      body.items,
+    );
     if (placed.created) app.notify.changed('orders', placed.tableId);
     reply.status(placed.created ? 201 : 200);
     return { orderId: placed.orderId, status: placed.status };
@@ -188,9 +191,9 @@ export async function staffRoutes(app: FastifyInstance) {
   app.get('/api/station/items', { preHandler: STATION }, async (req): Promise<StationView> => {
     const user = currentStaff(req);
     if (user.stationId === null) throw forbidden('Your account is not linked to a station.');
-    const station = db.select().from(stations).where(eq(stations.id, user.stationId)).get();
+    const [station] = await db.select().from(stations).where(eq(stations.id, user.stationId));
     if (!station) throw notFound('Station not found');
-    const items = db
+    const items = await db
       .select({
         id: orderItems.id,
         orderId: orderItems.orderId,
@@ -213,8 +216,7 @@ export async function staffRoutes(app: FastifyInstance) {
           eq(tableSessions.status, 'OPEN'),
         ),
       )
-      .orderBy(asc(orderItems.sentAt), asc(orderItems.id))
-      .all();
+      .orderBy(asc(orderItems.sentAt), asc(orderItems.id));
     return {
       station: { id: station.id, name: station.name, delayMinutes: station.delayMinutes },
       serverTime: Date.now(),
@@ -228,7 +230,7 @@ export async function staffRoutes(app: FastifyInstance) {
 
   app.post('/api/items/:id/status', { preHandler: STATION }, async (req) => {
     const { status } = StationStatusBody.parse(req.body);
-    const { tableId } = advanceStationItem(db, currentStaff(req), parseId(req), status);
+    const { tableId } = await advanceStationItem(db, currentStaff(req), parseId(req), status);
     app.notify.changed('orders', tableId);
     return { ok: true };
   });
@@ -238,38 +240,38 @@ export async function staffRoutes(app: FastifyInstance) {
 
   app.post('/api/items/:id/cancel', { preHandler: MONEY }, async (req) => {
     const { reason } = ReasonBody.parse(req.body);
-    const { tableId } = cancelItem(db, currentStaff(req), parseId(req), reason);
+    const { tableId } = await cancelItem(db, currentStaff(req), parseId(req), reason);
     app.notify.changed('orders', tableId);
     return { ok: true };
   });
 
   app.post('/api/sessions/:id/discounts', { preHandler: MONEY }, async (req) => {
     const body = DiscountBody.parse(req.body);
-    const { tableId } = addDiscount(db, currentStaff(req), parseId(req), body);
+    const { tableId } = await addDiscount(db, currentStaff(req), parseId(req), body);
     app.notify.changed('orders', tableId);
     return { ok: true };
   });
 
   app.post('/api/sessions/:id/pay', { preHandler: MONEY }, async (req) => {
     const body = PayBody.parse(req.body);
-    const result = payBill(db, currentStaff(req), parseId(req), body.method, body.confirmUnserved);
+    const result = await payBill(db, currentStaff(req), parseId(req), body.method, body.confirmUnserved);
     app.notify.changed('tables', result.tableId);
     return result;
   });
 
   app.get('/api/cash-closing', { preHandler: MONEY }, async (req) => {
     const q = (req.query as { date?: string }).date;
-    const date = q && isIsoDate(q) ? q : businessDate(Date.now(), getCutoff(db));
+    const date = q && isIsoDate(q) ? q : businessDate(Date.now(), await getCutoff(db));
     return cashSummary(db, date);
   });
 
   app.post('/api/cash-closing', { preHandler: MONEY }, async (req) => {
     const body = CashClosingBody.parse(req.body);
     const q = (req.query as { date?: string }).date;
-    const today = businessDate(Date.now(), getCutoff(db));
+    const today = businessDate(Date.now(), await getCutoff(db));
     const date = q && isIsoDate(q) ? q : today;
     if (date > today) throw conflict('That business day has not started yet.');
-    const result = closeCash(db, currentStaff(req), date, body.countedCash, body.note);
+    const result = await closeCash(db, currentStaff(req), date, body.countedCash, body.note);
     app.notify.changed('tables');
     return result;
   });
@@ -279,11 +281,11 @@ export async function staffRoutes(app: FastifyInstance) {
     const id = parseId(req);
     const { soldOut } = SoldOutBody.parse(req.body);
     const user = currentStaff(req);
-    db.transaction((tx) => {
-      const item = tx.select().from(menuItems).where(eq(menuItems.id, id)).get();
+    await db.transaction(async (tx) => {
+      const [item] = await tx.select().from(menuItems).where(eq(menuItems.id, id));
       if (!item) throw notFound('Menu item not found');
-      tx.update(menuItems).set({ soldOut }).where(eq(menuItems.id, id)).run();
-      audit(tx, user.id, 'menu.sold_out', 'menu_item', id, { name: item.name, soldOut });
+      await tx.update(menuItems).set({ soldOut }).where(eq(menuItems.id, id));
+      await audit(tx, user.id, 'menu.sold_out', 'menu_item', id, { name: item.name, soldOut });
     });
     app.notify.everyone('menu');
     return { ok: true };

@@ -1,12 +1,32 @@
 // Shared test setup: an app on a fresh in-memory database filled with the demo data.
+import type { PGlite } from '@electric-sql/pglite';
 import { buildApp } from '../app.js';
 import { loadEnv } from '../env.js';
-import { openDb } from '../db/client.js';
+import { openDb, wrapPglite, type Db } from '../db/client.js';
 import { seedDemo, DEMO_PASSWORD } from '../db/seed.js';
 
+// Starting Postgres (PGlite) and migrating takes seconds; cloning a ready one takes a fraction of
+// that. Each test worker builds the templates once and every test gets its own private copy.
+let emptyTemplate: Promise<Db> | undefined;
+let seededTemplate: Promise<Db> | undefined;
+
+/** A private in-memory database: migrated, and with the demo data unless `seeded` is false. */
+export async function testDb(seeded = true): Promise<Db> {
+  if (seeded) {
+    seededTemplate ??= openDb('memory://').then(async (db) => {
+      await seedDemo(db);
+      return db;
+    });
+  } else {
+    emptyTemplate ??= openDb('memory://');
+  }
+  const template = await (seeded ? seededTemplate : emptyTemplate)!;
+  const client = (template as unknown as { $client: PGlite }).$client;
+  return wrapPglite((await client.clone()) as PGlite);
+}
+
 export async function testApp(overrides: Record<string, string> = {}) {
-  const db = openDb(':memory:');
-  seedDemo(db);
+  const db = await testDb();
   const env = loadEnv({
     NODE_ENV: 'test',
     SESSION_SECRET: 'test-secret-1234567890',

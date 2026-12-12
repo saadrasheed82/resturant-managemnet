@@ -9,19 +9,19 @@ type App = Awaited<ReturnType<typeof testApp>>['app'];
 let seq = 0;
 export const idem = () => `test-key-${++seq}-${Date.now()}`;
 
-export function tableToken(db: Db, label = 'T1'): string {
-  return db.select().from(diningTables).where(eq(diningTables.label, label)).get()!.qrToken;
+export async function tableToken(db: Db, label = 'T1'): Promise<string> {
+  const [row] = await db.select().from(diningTables).where(eq(diningTables.label, label));
+  return row!.qrToken;
 }
 
 /** Size id for a demo item by name, e.g. size(db, 'Chicken Tikka') or size(db, 'Margherita', 'Large'). */
-export function size(db: Db, item: string, sizeName?: string): number {
-  const rows = db
+export async function size(db: Db, item: string, sizeName?: string): Promise<number> {
+  const rows = await db
     .select({ id: itemSizes.id, name: itemSizes.name })
     .from(itemSizes)
     .innerJoin(menuItems, eq(menuItems.id, itemSizes.menuItemId))
     .where(eq(menuItems.name, item))
-    .orderBy(asc(itemSizes.sortOrder))
-    .all();
+    .orderBy(asc(itemSizes.sortOrder));
   const row = sizeName ? rows.find((r) => r.name === sizeName) : rows[0];
   if (!row) throw new Error(`no size ${item} ${sizeName ?? ''}`);
   return row.id;

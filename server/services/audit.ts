@@ -28,13 +28,13 @@ export const AUDIT_ACTIONS = [
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
-export function audit(
+export async function audit(
   tx: Conn,
   staffId: number | null,
   action: AuditAction,
   entity: string,
   entityId: number | null,
   details: Record<string, unknown> = {},
-): void {
-  tx.insert(auditLog).values({ staffId, action, entity, entityId, details }).run();
+): Promise<void> {
+  await tx.insert(auditLog).values({ staffId, action, entity, entityId, details });
 }

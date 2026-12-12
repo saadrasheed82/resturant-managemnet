@@ -18,44 +18,39 @@ export const deviceUnknown = () =>
   new AppError(401, 'DEVICE_UNKNOWN', 'This link has expired. Scan the code on the table again.');
 
 /** Check a table's QR token and give the phone a new device key (FR-1). */
-export function joinTable(db: Conn, tableToken: string, now = Date.now()) {
-  const table = db
+export async function joinTable(db: Conn, tableToken: string, now = Date.now()) {
+  const [table] = await db
     .select()
     .from(diningTables)
-    .where(and(eq(diningTables.qrToken, tableToken), eq(diningTables.active, true)))
-    .get();
+    .where(and(eq(diningTables.qrToken, tableToken), eq(diningTables.active, true)));
   if (!table) throw notFound('This code is not valid. Please ask a member of staff.');
-  const open = db
+  const [open] = await db
     .select({ id: tableSessions.id })
     .from(tableSessions)
-    .where(and(eq(tableSessions.tableId, table.id), eq(tableSessions.status, 'OPEN')))
-    .get();
+    .where(and(eq(tableSessions.tableId, table.id), eq(tableSessions.status, 'OPEN')));
   const key = randomBytes(16).toString('base64url'); // 128 bits (NFR-4)
-  db.insert(devices)
-    .values({
-      tableId: table.id,
-      sessionId: open?.id ?? null, // joins the current visit straight away (A-3)
-      keyHash: hashKey(key),
-      expiresAt: new Date(now + DEVICE_TTL_MS),
-    })
-    .run();
+  await db.insert(devices).values({
+    tableId: table.id,
+    sessionId: open?.id ?? null, // joins the current visit straight away (A-3)
+    keyHash: hashKey(key),
+    expiresAt: new Date(now + DEVICE_TTL_MS),
+  });
   return { deviceKey: key, table: { id: table.id, label: table.label } };
 }
 
 /** The device for a key, or null if unknown or expired. Does not check whether its visit is over. */
-export function findDevice(db: Conn, key: string, now = Date.now()): DeviceRow | null {
+export async function findDevice(db: Conn, key: string, now = Date.now()): Promise<DeviceRow | null> {
   if (!key || key.length > 100) return null;
-  const row = db
+  const [row] = await db
     .select()
     .from(devices)
-    .where(eq(devices.keyHash, hashKey(key)))
-    .get();
+    .where(eq(devices.keyHash, hashKey(key)));
   if (!row || row.expiresAt.getTime() <= now) return null;
   return row;
 }
 
-export function requireDevice(db: Conn, key: string | undefined): DeviceRow {
-  const d = key ? findDevice(db, key) : null;
+export async function requireDevice(db: Conn, key: string | undefined): Promise<DeviceRow> {
+  const d = key ? await findDevice(db, key) : null;
   if (!d) throw deviceUnknown();
   return d;
 }
@@ -65,28 +60,47 @@ export function requireDevice(db: Conn, key: string | undefined): DeviceRow {
  * Throws VISIT_ENDED if the device belonged to a visit that has closed (A-4, FR-12).
  * `create` = false only looks; it returns null instead of opening a visit.
  */
-export function deviceOpenSession(db: Conn, device: DeviceRow, create: boolean): number | null {
+export async function deviceOpenSession(
+  db: Conn,
+  device: DeviceRow,
+  create: boolean,
+): Promise<number | null> {
   if (device.sessionId !== null) {
-    const s = db.select().from(tableSessions).where(eq(tableSessions.id, device.sessionId)).get();
+    const [s] = await db.select().from(tableSessions).where(eq(tableSessions.id, device.sessionId));
     if (!s || s.status !== 'OPEN') throw visitEnded();
     return s.id;
   }
-  const sessionId = openSessionFor(db, device.tableId, create);
+  const sessionId = await openSessionFor(db, device.tableId, create);
   if (sessionId !== null) {
-    db.update(devices).set({ sessionId }).where(eq(devices.id, device.id)).run();
+    await db.update(devices).set({ sessionId }).where(eq(devices.id, device.id));
     device.sessionId = sessionId;
   }
   return sessionId;
 }
 
-/** The table's open visit id; opens one when `create` is true and there is none. */
-export function openSessionFor(db: Conn, tableId: number, create = true): number | null {
-  const open = db
-    .select({ id: tableSessions.id })
-    .from(tableSessions)
-    .where(and(eq(tableSessions.tableId, tableId), eq(tableSessions.status, 'OPEN')))
-    .get();
+/**
+ * The table's open visit id; opens one when `create` is true and there is none.
+ * When opening, the table row is locked first, so two phones ordering at the same moment
+ * cannot both open a visit (the second waits, then finds the first one's visit).
+ */
+export async function openSessionFor(db: Conn, tableId: number, create = true): Promise<number | null> {
+  const findOpen = async () =>
+    (
+      await db
+        .select({ id: tableSessions.id })
+        .from(tableSessions)
+        .where(and(eq(tableSessions.tableId, tableId), eq(tableSessions.status, 'OPEN')))
+    )[0];
+  const open = await findOpen();
   if (open) return open.id;
   if (!create) return null;
-  return db.insert(tableSessions).values({ tableId }).returning({ id: tableSessions.id }).get().id;
+  await db
+    .select({ id: diningTables.id })
+    .from(diningTables)
+    .where(eq(diningTables.id, tableId))
+    .for('no key update');
+  const again = await findOpen();
+  if (again) return again.id;
+  const [row] = await db.insert(tableSessions).values({ tableId }).returning({ id: tableSessions.id });
+  return row!.id;
 }

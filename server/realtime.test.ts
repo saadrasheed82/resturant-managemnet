@@ -4,12 +4,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { io, type Socket } from 'socket.io-client';
-import { testApp } from './test/helpers.js';
+import { testApp, testDb } from './test/helpers.js';
 import { Phone, size, Staff, tableToken } from './test/flow.js';
-import { openDb } from './db/client.js';
-import { seedDemo } from './db/seed.js';
-import { backupNow } from './db/backup.js';
-import { staff } from './db/schema.js';
+import { backupNow, restoreFile } from './db/backup.js';
+import { auditLog, orders, staff, stations } from './db/schema.js';
 
 const cleanups: (() => unknown)[] = [];
 afterEach(async () => {
@@ -35,7 +33,7 @@ describe('live updates (NFR-7)', () => {
     const url = `http://127.0.0.1:${port}`;
 
     const waiter = await Staff.as(app, 'waiter');
-    const phone = await Phone.join(app, tableToken(db));
+    const phone = await Phone.join(app, await tableToken(db));
 
     const staffSock = io(url, { extraHeaders: { cookie: waiter.cookie }, transports: ['websocket'] });
     const phoneSock = io(url, { auth: { deviceKey: phone.key }, transports: ['websocket'] });
@@ -51,24 +49,36 @@ describe('live updates (NFR-7)', () => {
 
     const heardStaff = waitFor(staffSock, 'changed');
     const heardPhone = waitFor(phoneSock, 'changed');
-    await phone.order([{ sizeId: size(db, 'Sweet Lassi'), qty: 1 }]);
+    await phone.order([{ sizeId: await size(db, 'Sweet Lassi'), qty: 1 }]);
     expect(await heardStaff).toEqual({ scope: 'orders' });
     expect(await heardPhone).toEqual({ scope: 'orders' });
   });
 });
 
 describe('backup and restore (NFR-9)', () => {
-  it('a backup file opens as a working copy of the database', async () => {
+  it('a backup restores into an empty database as a working copy, ids continuing', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'rm-backup-'));
     cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
-    const dbPath = join(dir, 'restaurant.db');
-    const db = openDb(dbPath);
-    seedDemo(db);
-    const file = await backupNow(db, dbPath);
-    db.$client.close();
+    const { app, db } = await testApp();
+    cleanups.push(() => app.close());
+    // Some activity, so the backup holds timestamps, JSON audit details and a closed visit.
+    const phone = await Phone.join(app, await tableToken(db));
+    await phone.order([{ sizeId: await size(db, 'Sweet Lassi'), qty: 1 }]);
+    const waiter = await Staff.as(app, 'waiter');
+    const [order] = await db.select().from(orders);
+    await waiter.post(`/api/orders/${order!.id}/confirm`);
+    const file = await backupNow(db, dir);
 
-    const restored = openDb(file);
-    expect(restored.select().from(staff).all()).toHaveLength(7);
-    restored.$client.close();
+    const copy = await testDb(false);
+    cleanups.push(() => copy.$close());
+    await restoreFile(copy, file);
+    expect(await copy.select().from(staff)).toHaveLength(7);
+    const [log] = await copy.select().from(auditLog);
+    expect(log).toMatchObject({ action: 'order.confirm', details: { tableId: 1 } });
+    expect(log!.at).toBeInstanceOf(Date);
+    expect((await copy.select().from(orders))[0]!.createdAt.getTime()).toBe(order!.createdAt.getTime());
+    // A new row after the restore gets the next id, not one that clashes with restored rows.
+    const [added] = await copy.insert(stations).values({ name: 'Tandoor' }).returning();
+    expect(added!.id).toBe(5);
   });
 });

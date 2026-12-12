@@ -19,14 +19,14 @@ export const forbidden = (message = 'You do not have access to this') =>
 export const notFound = (message = 'Not found') => new AppError(404, 'NOT_FOUND', message);
 export const conflict = (message: string, code = 'CONFLICT') => new AppError(409, code, message);
 
-/** SQLite unique-constraint failures (possibly wrapped by Drizzle), e.g. a duplicate name. */
+/** Postgres unique-constraint failures (code 23505, possibly wrapped by Drizzle), e.g. a duplicate name. */
 function isUniqueViolation(err: unknown): boolean {
   for (
     let e = err as { code?: unknown; cause?: unknown } | undefined, i = 0;
     e && i < 3;
     e = e.cause as typeof e, i++
   ) {
-    if (typeof e.code === 'string' && e.code.startsWith('SQLITE_CONSTRAINT_UNIQUE')) return true;
+    if (e.code === '23505') return true;
   }
   return false;
 }

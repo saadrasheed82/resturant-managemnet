@@ -7,7 +7,7 @@
 | Language | TypeScript everywhere | One language for front and back end; types catch money and status mistakes early |
 | Server | Node.js + Fastify | Fast, simple, built-in request validation |
 | Validation | Zod (shared between server and web) | One definition of each request shape; the server rejects anything malformed |
-| Database | SQLite through Drizzle ORM | No database server to install (none is on this PC), a single file, easy demo reset. Drizzle can switch to PostgreSQL when a real restaurant goes live |
+| Database | PostgreSQL on Supabase through Drizzle ORM (D-14); PGlite (in-process Postgres) for tests and offline dev | Hosted, backed up, reachable from an online demo. Row Level Security on every table blocks Supabase's public API; only the server connects |
 | Live updates | Socket.IO | Pushes changes to screens within a second and reconnects on its own on weak Wi-Fi/mobile data |
 | Web app | React + Vite + Tailwind CSS | Quick to build a polished, mobile-first UI; one app holds all role screens |
 | Passwords | bcryptjs (pure JavaScript) | Safe hashing with nothing to compile on Windows |
@@ -34,7 +34,7 @@ flowchart LR
   end
   C -- HTTPS JSON + device key --> API
   W & S & K & A -- HTTPS JSON + session cookie --> API
-  API[Fastify API<br/>validation, pricing, permissions, audit] --> DB[(SQLite via Drizzle)]
+  API[Fastify API<br/>validation, pricing, permissions, audit] --> DB[(PostgreSQL on Supabase via Drizzle)]
   API -- "changed" events --> IO[Socket.IO rooms]
   IO -. push .-> C & W & S & K & A
 classDef s fill:#eef
@@ -194,6 +194,7 @@ sequenceDiagram
 - **Rate limits** on customer endpoints (orders, calls, join).
 - **XSS:** React escapes everything it displays, notes and names are limited in length, and the raw-HTML option is never used.
 - **CSRF:** staff cookies are SameSite=Strict, and the API only accepts JSON.
+- **Concurrency:** a status change locks its row (`SELECT ... FOR NO KEY UPDATE`) inside its transaction, so two staff tapping at once cannot both succeed; the second waits and then sees the new status. Opening a visit locks the table row; bill numbers and cash closing use transaction advisory locks (D-14).
 - **Audit:** the audit row is written in the **same database transaction** as the action. If the action fails, no log is written, and an action never succeeds without its log.
 - **Errors:** customers see friendly messages (sold out, visit ended, connection lost — retrying). Staff see clear reasons. Unexpected errors are logged on the server, and only a generic message reaches the user.
 - **Concurrency:** confirm, pay and status changes check the current status inside a transaction. If two waiters tap Confirm at once, the second one gets "already confirmed".

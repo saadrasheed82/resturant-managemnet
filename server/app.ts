@@ -22,7 +22,7 @@ export async function buildApp(env: Env, db: Db, opts: AppOptions = {}) {
   const app = Fastify({ logger: env.NODE_ENV !== 'test', trustProxy: env.NODE_ENV === 'production' });
 
   app.decorate('db', db);
-  app.addHook('onClose', async () => db.$client.close());
+  app.addHook('onClose', async () => db.$close());
 
   const webRoot = opts.webRoot && existsSync(opts.webRoot) ? opts.webRoot : undefined;
   registerErrorHandler(app, webRoot !== undefined);

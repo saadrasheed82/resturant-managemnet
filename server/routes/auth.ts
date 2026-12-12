@@ -24,8 +24,8 @@ export async function authRoutes(
   const LOGIN_LIMIT = { rateLimit: { max: opts.loginsPerMinute, timeWindow: '1 minute' } };
   const { db } = app;
 
-  const startSession = (reply: FastifyReply, user: Me) => {
-    const token = createSession(db, user.id);
+  const startSession = async (reply: FastifyReply, user: Me) => {
+    const token = await createSession(db, user.id);
     reply.setCookie(SESSION_COOKIE, token, {
       signed: true,
       httpOnly: true,
@@ -46,21 +46,20 @@ export async function authRoutes(
   });
 
   app.get('/api/auth/options', async (): Promise<LoginOptions> => {
-    const s = db.select({ name: settings.restaurantName }).from(settings).get();
+    const [s] = await db.select({ name: settings.restaurantName }).from(settings);
     const demoAccounts = opts.demoMode
-      ? db
+      ? await db
           .select({ username: staff.username, name: staff.name, role: staff.role })
           .from(staff)
           .where(eq(staff.active, true))
           .orderBy(staff.id)
-          .all()
       : [];
     return { restaurantName: s?.name ?? 'Restaurant', demoMode: opts.demoMode, demoAccounts };
   });
 
   app.post('/api/auth/login', { config: LOGIN_LIMIT }, async (request, reply) => {
     const body = LoginBody.parse(request.body);
-    const row = db.select().from(staff).where(eq(staff.username, body.username)).get();
+    const [row] = await db.select().from(staff).where(eq(staff.username, body.username));
     const ok = await bcrypt.compare(body.password, row?.passwordHash ?? DUMMY_HASH);
     if (!row || !ok || !row.active) throw unauthorized('Wrong username or password');
     return startSession(reply, toMe(row));
@@ -69,25 +68,24 @@ export async function authRoutes(
   app.post('/api/auth/demo-login', { config: LOGIN_LIMIT }, async (request, reply) => {
     if (!opts.demoMode) throw notFound(); // the endpoint does not exist outside demo mode
     const body = DemoLoginBody.parse(request.body);
-    const row = db
+    const [row] = await db
       .select()
       .from(staff)
-      .where(and(eq(staff.username, body.username), eq(staff.active, true)))
-      .get();
+      .where(and(eq(staff.username, body.username), eq(staff.active, true)));
     if (!row) throw notFound('No such demo account');
     return startSession(reply, toMe(row));
   });
 
   app.post('/api/auth/logout', async (request, reply) => {
     const token = sessionToken(request);
-    if (token) deleteSession(db, token);
+    if (token) await deleteSession(db, token);
     reply.clearCookie(SESSION_COOKIE, { path: '/' });
     return { ok: true };
   });
 
   app.get('/api/auth/me', async (request): Promise<Me> => {
     const token = sessionToken(request);
-    const user = token ? findSessionStaff(db, token) : null;
+    const user = token ? await findSessionStaff(db, token) : null;
     if (!user) throw unauthorized();
     return user;
   });

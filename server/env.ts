@@ -1,9 +1,14 @@
 import 'dotenv/config';
 import { z } from 'zod';
 
+/** Without DATABASE_URL the app runs on a local PGlite database in this folder (offline dev). */
+export const DEFAULT_DATABASE_URL = './data/pglite';
+
 const EnvSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
-  DATABASE_PATH: z.string().min(1).default('./data/restaurant.db'),
+  // postgres://... (Supabase), or a folder path / memory:// for local PGlite (D-14).
+  DATABASE_URL: z.string().min(1).default(DEFAULT_DATABASE_URL),
+  BACKUP_DIR: z.string().min(1).default('./data/backups'),
   SESSION_SECRET: z.string().min(16, 'SESSION_SECRET must be at least 16 characters'),
   DEMO_MODE: z
     .enum(['true', 'false'])

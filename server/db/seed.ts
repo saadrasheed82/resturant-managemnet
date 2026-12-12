@@ -1,7 +1,7 @@
 // Demo data (FR-70) and demo reset (FR-71): a Pakistani restaurant ready to run the whole flow.
 import { randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
-import { sql } from 'drizzle-orm';
+import { getTableName, sql } from 'drizzle-orm';
 import type { Db } from './client.js';
 import * as t from './schema.js';
 import type { Role } from '../../shared/enums.js';
@@ -235,97 +235,76 @@ export function newQrToken(): string {
   return randomBytes(16).toString('base64url');
 }
 
-// Children before parents, so foreign keys never block a delete.
-const WIPE_ORDER = [
-  t.auditLog,
-  t.cashClosings,
-  t.feedback,
-  t.tableCalls,
-  t.payments,
-  t.discounts,
-  t.orderItems,
-  t.orders,
-  t.devices,
-  t.tableSessions,
-  t.diningTables,
-  t.itemSizes,
-  t.menuItems,
-  t.categories,
-  t.staffSessions,
-  t.staff,
-  t.stations,
-  t.settings,
-];
-
 /** Erase everything and load the demo data. After this the app matches a fresh install. */
-export function seedDemo(db: Db): void {
-  // Hash outside the transaction: better-sqlite3 transactions must be synchronous and short.
-  const passwordHash = bcrypt.hashSync(DEMO_PASSWORD, 10);
+export async function seedDemo(db: Db): Promise<void> {
+  const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
 
-  db.transaction((tx) => {
-    for (const table of WIPE_ORDER) tx.delete(table).run();
-    tx.run(sql`DELETE FROM sqlite_sequence`); // ids restart at 1, as on a fresh install
+  await db.transaction(async (tx) => {
+    // RESTART IDENTITY: ids start at 1 again, as on a fresh install.
+    await tx.execute(
+      sql`TRUNCATE TABLE ${sql.join(
+        t.ALL_TABLES.map((table) => sql.identifier(getTableName(table))),
+        sql`, `,
+      )} RESTART IDENTITY CASCADE`,
+    );
 
-    tx.insert(t.settings)
-      .values({ id: 1, restaurantName: 'Lahori Dera', googleReviewUrl: 'https://www.google.com/maps' })
-      .run();
+    await tx
+      .insert(t.settings)
+      .values({ id: 1, restaurantName: 'Lahori Dera', googleReviewUrl: 'https://www.google.com/maps' });
 
-    const stationIds = new Map<string, number>();
-    for (const name of STATIONS) {
-      const row = tx.insert(t.stations).values({ name }).returning({ id: t.stations.id }).get();
-      stationIds.set(name, row.id);
-    }
+    const stationRows = await tx
+      .insert(t.stations)
+      .values(STATIONS.map((name) => ({ name })))
+      .returning({ id: t.stations.id, name: t.stations.name });
+    const stationIds = new Map(stationRows.map((r) => [r.name, r.id]));
     const stationId = (name: string) => {
       const sid = stationIds.get(name);
       if (sid === undefined) throw new Error(`Unknown station in seed: ${name}`);
       return sid;
     };
 
-    MENU.forEach((cat, ci) => {
-      const category = tx
+    for (const [ci, cat] of MENU.entries()) {
+      const [category] = await tx
         .insert(t.categories)
         .values({ name: cat.category, sortOrder: ci })
-        .returning({ id: t.categories.id })
-        .get();
-      cat.items.forEach((item, ii) => {
-        const mi = tx
+        .returning({ id: t.categories.id });
+      for (const [ii, item] of cat.items.entries()) {
+        const [mi] = await tx
           .insert(t.menuItems)
           .values({
-            categoryId: category.id,
+            categoryId: category!.id,
             stationId: stationId(item.station),
             name: item.name,
             description: item.description,
             sortOrder: ii,
           })
-          .returning({ id: t.menuItems.id })
-          .get();
-        tx.insert(t.itemSizes)
-          .values(item.sizes.map(([name, price], si) => ({ menuItemId: mi.id, name, price, sortOrder: si })))
-          .run();
-      });
-    });
-
-    for (let n = 1; n <= TABLE_COUNT; n++) {
-      tx.insert(t.diningTables)
-        .values({ label: `T${n}`, qrToken: newQrToken() })
-        .run();
+          .returning({ id: t.menuItems.id });
+        await tx
+          .insert(t.itemSizes)
+          .values(
+            item.sizes.map(([name, price], si) => ({ menuItemId: mi!.id, name, price, sortOrder: si })),
+          );
+      }
     }
 
-    for (const s of STAFF) {
-      tx.insert(t.staff)
-        .values({
-          name: s.name,
-          username: s.username,
-          passwordHash,
-          role: s.role,
-          stationId: s.station ? stationId(s.station) : null,
-        })
-        .run();
-    }
+    await tx
+      .insert(t.diningTables)
+      .values(Array.from({ length: TABLE_COUNT }, (_, i) => ({ label: `T${i + 1}`, qrToken: newQrToken() })));
+
+    await tx.insert(t.staff).values(
+      STAFF.map((s) => ({
+        name: s.name,
+        username: s.username,
+        passwordHash,
+        role: s.role,
+        stationId: s.station ? stationId(s.station) : null,
+      })),
+    );
   });
 }
 
 /** True when the database holds no settings row yet, i.e. it was just created. */
-export function isEmpty(db: Db): boolean {
-  return db.select({ id: t.settings.id }).from(t.settings).limit(1).all().length === 0;
+export async function isEmpty(db: Db): Promise<boolean> {
+  const rows = await db.select({ id: t.settings.id }).from(t.settings).limit(1);
+  return rows.length === 0;
 }

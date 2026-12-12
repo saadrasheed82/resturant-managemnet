@@ -16,7 +16,8 @@ After each finished task, update docs/PROGRESS.md.
 - Money is integer PKR; all money maths goes through `shared/money.ts`.
 - Server decides prices, totals, statuses, permissions. Never trust the client.
 - Every confirm/reject/cancel/discount/payment writes an audit row in the same transaction.
-- npm blocks install scripts by default here; better-sqlite3 works without them (prebuilt).
+- npm blocks install scripts by default here; the database drivers (postgres, PGlite) are pure JS/WASM and need none.
+- Database: PostgreSQL on Supabase (`DATABASE_URL` in .env); tests and e2e use local PGlite, never Supabase (D-14). New schema change: edit `server/db/schema.ts`, `npm run db:generate`, commit the migration; the server applies it at start.
 
 ## Project state
 @docs/PROGRESS.md

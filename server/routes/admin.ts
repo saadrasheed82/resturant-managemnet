@@ -51,31 +51,30 @@ export async function adminRoutes(app: FastifyInstance, opts: { demoMode: boolea
 
   // ---- Menu (FR-50, 52, 59) -----------------------------------------------------------------
   app.get('/api/admin/menu', pre, async (): Promise<AdminMenuView> => {
-    const sizes = db.select().from(itemSizes).orderBy(asc(itemSizes.sortOrder), asc(itemSizes.id)).all();
+    const sizes = await db.select().from(itemSizes).orderBy(asc(itemSizes.sortOrder), asc(itemSizes.id));
+    const items = await db
+      .select()
+      .from(menuItems)
+      .orderBy(asc(menuItems.categoryId), asc(menuItems.sortOrder), asc(menuItems.id));
     return {
-      stations: db.select().from(stations).orderBy(asc(stations.id)).all(),
-      categories: db.select().from(categories).orderBy(asc(categories.sortOrder), asc(categories.id)).all(),
-      items: db
-        .select()
-        .from(menuItems)
-        .orderBy(asc(menuItems.categoryId), asc(menuItems.sortOrder), asc(menuItems.id))
-        .all()
-        .map((i) => ({
-          ...i,
-          sizes: sizes
-            .filter((s) => s.menuItemId === i.id)
-            .map((s) => ({ id: s.id, name: s.name, price: s.price, active: s.active })),
-        })),
+      stations: await db.select().from(stations).orderBy(asc(stations.id)),
+      categories: await db.select().from(categories).orderBy(asc(categories.sortOrder), asc(categories.id)),
+      items: items.map((i) => ({
+        ...i,
+        sizes: sizes
+          .filter((s) => s.menuItemId === i.id)
+          .map((s) => ({ id: s.id, name: s.name, price: s.price, active: s.active })),
+      })),
     };
   });
 
   app.post('/api/admin/categories', pre, async (req) => {
     const body = CategoryBody.parse(req.body);
     const user = currentStaff(req);
-    const id = db.transaction((tx) => {
-      const row = tx.insert(categories).values(body).returning({ id: categories.id }).get();
-      audit(tx, user.id, 'category.save', 'category', row.id, body);
-      return row.id;
+    const id = await db.transaction(async (tx) => {
+      const [row] = await tx.insert(categories).values(body).returning({ id: categories.id });
+      await audit(tx, user.id, 'category.save', 'category', row!.id, body);
+      return row!.id;
     });
     app.notify.everyone('menu');
     return { id };
@@ -85,10 +84,14 @@ export async function adminRoutes(app: FastifyInstance, opts: { demoMode: boolea
     const id = parseId(req);
     const body = CategoryBody.parse(req.body);
     const user = currentStaff(req);
-    db.transaction((tx) => {
-      const r = tx.update(categories).set(body).where(eq(categories.id, id)).run();
-      if (r.changes === 0) throw notFound('Category not found');
-      audit(tx, user.id, 'category.save', 'category', id, body);
+    await db.transaction(async (tx) => {
+      const r = await tx
+        .update(categories)
+        .set(body)
+        .where(eq(categories.id, id))
+        .returning({ id: categories.id });
+      if (r.length === 0) throw notFound('Category not found');
+      await audit(tx, user.id, 'category.save', 'category', id, body);
     });
     app.notify.everyone('menu');
     return { ok: true };
@@ -97,10 +100,10 @@ export async function adminRoutes(app: FastifyInstance, opts: { demoMode: boolea
   app.post('/api/admin/stations', pre, async (req) => {
     const body = StationBody.parse(req.body);
     const user = currentStaff(req);
-    const id = db.transaction((tx) => {
-      const row = tx.insert(stations).values(body).returning({ id: stations.id }).get();
-      audit(tx, user.id, 'station.save', 'station', row.id, body);
-      return row.id;
+    const id = await db.transaction(async (tx) => {
+      const [row] = await tx.insert(stations).values(body).returning({ id: stations.id });
+      await audit(tx, user.id, 'station.save', 'station', row!.id, body);
+      return row!.id;
     });
     app.notify.changed('menu');
     return { id };
@@ -110,33 +113,36 @@ export async function adminRoutes(app: FastifyInstance, opts: { demoMode: boolea
     const id = parseId(req);
     const body = StationBody.parse(req.body);
     const user = currentStaff(req);
-    db.transaction((tx) => {
-      const r = tx.update(stations).set(body).where(eq(stations.id, id)).run();
-      if (r.changes === 0) throw notFound('Station not found');
-      audit(tx, user.id, 'station.save', 'station', id, body);
+    await db.transaction(async (tx) => {
+      const r = await tx.update(stations).set(body).where(eq(stations.id, id)).returning({ id: stations.id });
+      if (r.length === 0) throw notFound('Station not found');
+      await audit(tx, user.id, 'station.save', 'station', id, body);
     });
     app.notify.changed('menu');
     return { ok: true };
   });
 
-  const checkRefs = (tx: Conn, categoryId: number, stationId: number) => {
-    if (!tx.select({ id: categories.id }).from(categories).where(eq(categories.id, categoryId)).get())
+  const checkRefs = async (tx: Conn, categoryId: number, stationId: number) => {
+    if (
+      (await tx.select({ id: categories.id }).from(categories).where(eq(categories.id, categoryId)))
+        .length === 0
+    )
       throw badRequest('Unknown category');
-    if (!tx.select({ id: stations.id }).from(stations).where(eq(stations.id, stationId)).get())
+    if ((await tx.select({ id: stations.id }).from(stations).where(eq(stations.id, stationId))).length === 0)
       throw badRequest('Unknown station');
   };
 
   app.post('/api/admin/items', pre, async (req) => {
     const { sizes, ...item } = MenuItemBody.parse(req.body);
     const user = currentStaff(req);
-    const id = db.transaction((tx) => {
-      checkRefs(tx, item.categoryId, item.stationId);
-      const row = tx.insert(menuItems).values(item).returning({ id: menuItems.id }).get();
-      tx.insert(itemSizes)
-        .values(sizes.map((s, i) => ({ menuItemId: row.id, name: s.name, price: s.price, sortOrder: i })))
-        .run();
-      audit(tx, user.id, 'menu.create', 'menu_item', row.id, { name: item.name, sizes });
-      return row.id;
+    const id = await db.transaction(async (tx) => {
+      await checkRefs(tx, item.categoryId, item.stationId);
+      const [row] = await tx.insert(menuItems).values(item).returning({ id: menuItems.id });
+      await tx
+        .insert(itemSizes)
+        .values(sizes.map((s, i) => ({ menuItemId: row!.id, name: s.name, price: s.price, sortOrder: i })));
+      await audit(tx, user.id, 'menu.create', 'menu_item', row!.id, { name: item.name, sizes });
+      return row!.id;
     });
     app.notify.everyone('menu');
     return { id };
@@ -148,24 +154,24 @@ export async function adminRoutes(app: FastifyInstance, opts: { demoMode: boolea
     const id = parseId(req);
     const { sizes, ...item } = MenuItemBody.parse(req.body);
     const user = currentStaff(req);
-    db.transaction((tx) => {
-      const existing = tx.select().from(menuItems).where(eq(menuItems.id, id)).get();
+    await db.transaction(async (tx) => {
+      const [existing] = await tx.select().from(menuItems).where(eq(menuItems.id, id));
       if (!existing) throw notFound('Menu item not found');
-      checkRefs(tx, item.categoryId, item.stationId);
-      tx.update(menuItems).set(item).where(eq(menuItems.id, id)).run();
-      const current = tx.select().from(itemSizes).where(eq(itemSizes.menuItemId, id)).all();
+      await checkRefs(tx, item.categoryId, item.stationId);
+      await tx.update(menuItems).set(item).where(eq(menuItems.id, id));
+      const current = await tx.select().from(itemSizes).where(eq(itemSizes.menuItemId, id));
       const keep = new Set<number>();
-      sizes.forEach((s, i) => {
+      for (const [i, s] of sizes.entries()) {
         const old = s.id ? current.find((c) => c.id === s.id) : undefined;
         if (s.id && !old) throw badRequest('Unknown size');
         if (old) {
           keep.add(old.id);
-          tx.update(itemSizes)
+          await tx
+            .update(itemSizes)
             .set({ name: s.name, price: s.price, sortOrder: i, active: true })
-            .where(eq(itemSizes.id, old.id))
-            .run();
+            .where(eq(itemSizes.id, old.id));
           if (old.price !== s.price) {
-            audit(tx, user.id, 'menu.price_change', 'item_size', old.id, {
+            await audit(tx, user.id, 'menu.price_change', 'item_size', old.id, {
               item: item.name,
               size: s.name,
               from: old.price,
@@ -173,15 +179,15 @@ export async function adminRoutes(app: FastifyInstance, opts: { demoMode: boolea
             });
           }
         } else {
-          tx.insert(itemSizes).values({ menuItemId: id, name: s.name, price: s.price, sortOrder: i }).run();
-        }
-      });
-      for (const c of current) {
-        if (!keep.has(c.id) && c.active) {
-          tx.update(itemSizes).set({ active: false }).where(eq(itemSizes.id, c.id)).run();
+          await tx.insert(itemSizes).values({ menuItemId: id, name: s.name, price: s.price, sortOrder: i });
         }
       }
-      audit(tx, user.id, 'menu.update', 'menu_item', id, { name: item.name, active: item.active });
+      for (const c of current) {
+        if (!keep.has(c.id) && c.active) {
+          await tx.update(itemSizes).set({ active: false }).where(eq(itemSizes.id, c.id));
+        }
+      }
+      await audit(tx, user.id, 'menu.update', 'menu_item', id, { name: item.name, active: item.active });
     });
     app.notify.everyone('menu');
     return { ok: true };
@@ -190,32 +196,27 @@ export async function adminRoutes(app: FastifyInstance, opts: { demoMode: boolea
   // ---- Tables and QR codes (FR-53) ----------------------------------------------------------
   app.get('/api/admin/tables', pre, async (): Promise<AdminTableView[]> => {
     const open = new Set(
-      db
-        .select({ t: tableSessions.tableId })
-        .from(tableSessions)
-        .where(eq(tableSessions.status, 'OPEN'))
-        .all()
-        .map((r) => r.t),
+      (
+        await db
+          .select({ t: tableSessions.tableId })
+          .from(tableSessions)
+          .where(eq(tableSessions.status, 'OPEN'))
+      ).map((r) => r.t),
     );
-    return db
-      .select()
-      .from(diningTables)
-      .orderBy(asc(diningTables.id))
-      .all()
-      .map((t) => ({ ...t, open: open.has(t.id) }));
+    const tables = await db.select().from(diningTables).orderBy(asc(diningTables.id));
+    return tables.map((t) => ({ ...t, open: open.has(t.id) }));
   });
 
   app.post('/api/admin/tables', pre, async (req) => {
     const body = TableBody.parse(req.body);
     const user = currentStaff(req);
-    const id = db.transaction((tx) => {
-      const row = tx
+    const id = await db.transaction(async (tx) => {
+      const [row] = await tx
         .insert(diningTables)
         .values({ ...body, qrToken: newQrToken() })
-        .returning({ id: diningTables.id })
-        .get();
-      audit(tx, user.id, 'table.save', 'table', row.id, body);
-      return row.id;
+        .returning({ id: diningTables.id });
+      await audit(tx, user.id, 'table.save', 'table', row!.id, body);
+      return row!.id;
     });
     app.notify.changed('tables');
     return { id };
@@ -225,10 +226,14 @@ export async function adminRoutes(app: FastifyInstance, opts: { demoMode: boolea
     const id = parseId(req);
     const body = TableBody.parse(req.body);
     const user = currentStaff(req);
-    db.transaction((tx) => {
-      const r = tx.update(diningTables).set(body).where(eq(diningTables.id, id)).run();
-      if (r.changes === 0) throw notFound('Table not found');
-      audit(tx, user.id, 'table.save', 'table', id, body);
+    await db.transaction(async (tx) => {
+      const r = await tx
+        .update(diningTables)
+        .set(body)
+        .where(eq(diningTables.id, id))
+        .returning({ id: diningTables.id });
+      if (r.length === 0) throw notFound('Table not found');
+      await audit(tx, user.id, 'table.save', 'table', id, body);
     });
     app.notify.changed('tables');
     return { ok: true };
@@ -238,56 +243,61 @@ export async function adminRoutes(app: FastifyInstance, opts: { demoMode: boolea
     const id = parseId(req);
     const user = currentStaff(req);
     const token = newQrToken();
-    db.transaction((tx) => {
-      const r = tx.update(diningTables).set({ qrToken: token }).where(eq(diningTables.id, id)).run();
-      if (r.changes === 0) throw notFound('Table not found');
-      audit(tx, user.id, 'table.regenerate_qr', 'table', id);
+    await db.transaction(async (tx) => {
+      const r = await tx
+        .update(diningTables)
+        .set({ qrToken: token })
+        .where(eq(diningTables.id, id))
+        .returning({ id: diningTables.id });
+      if (r.length === 0) throw notFound('Table not found');
+      await audit(tx, user.id, 'table.regenerate_qr', 'table', id);
     });
     return { qrToken: token };
   });
 
   // ---- Staff (FR-54) ------------------------------------------------------------------------
-  const checkStation = (tx: Conn, role: Role, stationId: number | null): number | null => {
+  const checkStation = async (tx: Conn, role: Role, stationId: number | null): Promise<number | null> => {
     if (role !== 'STATION') return null;
     if (stationId === null) throw badRequest('Choose a station for station staff.');
-    if (!tx.select({ id: stations.id }).from(stations).where(eq(stations.id, stationId)).get())
+    if ((await tx.select({ id: stations.id }).from(stations).where(eq(stations.id, stationId))).length === 0)
       throw badRequest('Unknown station');
     return stationId;
   };
 
-  app.get('/api/admin/staff', pre, async (): Promise<AdminStaffView[]> =>
-    db
-      .select({
-        id: staff.id,
-        name: staff.name,
-        username: staff.username,
-        role: staff.role,
-        stationId: staff.stationId,
-        active: staff.active,
-      })
-      .from(staff)
-      .orderBy(asc(staff.id))
-      .all(),
+  app.get(
+    '/api/admin/staff',
+    pre,
+    async (): Promise<AdminStaffView[]> =>
+      await db
+        .select({
+          id: staff.id,
+          name: staff.name,
+          username: staff.username,
+          role: staff.role,
+          stationId: staff.stationId,
+          active: staff.active,
+        })
+        .from(staff)
+        .orderBy(asc(staff.id)),
   );
 
   app.post('/api/admin/staff', pre, async (req) => {
     const body = StaffCreateBody.parse(req.body);
     const user = currentStaff(req);
     const passwordHash = await bcrypt.hash(body.password, 10);
-    const id = db.transaction((tx) => {
-      const stationId = checkStation(tx, body.role, body.stationId);
-      const row = tx
+    const id = await db.transaction(async (tx) => {
+      const stationId = await checkStation(tx, body.role, body.stationId);
+      const [row] = await tx
         .insert(staff)
         .values({ name: body.name, username: body.username, passwordHash, role: body.role, stationId })
-        .returning({ id: staff.id })
-        .get();
-      audit(tx, user.id, 'staff.create', 'staff', row.id, {
+        .returning({ id: staff.id });
+      await audit(tx, user.id, 'staff.create', 'staff', row!.id, {
         name: body.name,
         username: body.username,
         role: body.role,
         stationId,
       });
-      return row.id;
+      return row!.id;
     });
     return { id };
   });
@@ -299,16 +309,16 @@ export async function adminRoutes(app: FastifyInstance, opts: { demoMode: boolea
     if (id === user.id && (!body.active || body.role !== 'ADMIN')) {
       throw conflict('You cannot deactivate yourself or remove your own admin role.');
     }
-    db.transaction((tx) => {
-      const stationId = checkStation(tx, body.role, body.stationId);
-      const r = tx
+    await db.transaction(async (tx) => {
+      const stationId = await checkStation(tx, body.role, body.stationId);
+      const r = await tx
         .update(staff)
         .set({ ...body, stationId })
         .where(eq(staff.id, id))
-        .run();
-      if (r.changes === 0) throw notFound('Staff member not found');
-      if (!body.active) deleteStaffSessions(tx, id); // logged out at once (FR-54)
-      audit(tx, user.id, 'staff.update', 'staff', id, { ...body, stationId });
+        .returning({ id: staff.id });
+      if (r.length === 0) throw notFound('Staff member not found');
+      if (!body.active) await deleteStaffSessions(tx, id); // logged out at once (FR-54)
+      await audit(tx, user.id, 'staff.update', 'staff', id, { ...body, stationId });
     });
     return { ok: true };
   });
@@ -318,19 +328,23 @@ export async function adminRoutes(app: FastifyInstance, opts: { demoMode: boolea
     const { password } = PasswordBody.parse(req.body);
     const user = currentStaff(req);
     const passwordHash = await bcrypt.hash(password, 10);
-    db.transaction((tx) => {
-      const r = tx.update(staff).set({ passwordHash }).where(eq(staff.id, id)).run();
-      if (r.changes === 0) throw notFound('Staff member not found');
+    await db.transaction(async (tx) => {
+      const r = await tx
+        .update(staff)
+        .set({ passwordHash })
+        .where(eq(staff.id, id))
+        .returning({ id: staff.id });
+      if (r.length === 0) throw notFound('Staff member not found');
       // Other devices must log in again with the new password.
-      if (id !== user.id) deleteStaffSessions(tx, id);
-      audit(tx, user.id, 'staff.password_reset', 'staff', id);
+      if (id !== user.id) await deleteStaffSessions(tx, id);
+      await audit(tx, user.id, 'staff.password_reset', 'staff', id);
     });
     return { ok: true };
   });
 
   // ---- Settings (FR-57) ---------------------------------------------------------------------
   app.get('/api/admin/settings', pre, async (): Promise<SettingsView> => {
-    const s = db.select().from(settings).get()!;
+    const [s] = (await db.select().from(settings)) as [typeof settings.$inferSelect];
     return {
       restaurantName: s.restaurantName,
       logoUrl: s.logoUrl,
@@ -344,9 +358,9 @@ export async function adminRoutes(app: FastifyInstance, opts: { demoMode: boolea
   app.put('/api/admin/settings', pre, async (req) => {
     const body = SettingsBody.parse(req.body);
     const user = currentStaff(req);
-    db.transaction((tx) => {
-      tx.update(settings).set(body).where(eq(settings.id, 1)).run();
-      audit(tx, user.id, 'settings.update', 'settings', 1, body);
+    await db.transaction(async (tx) => {
+      await tx.update(settings).set(body).where(eq(settings.id, 1));
+      await audit(tx, user.id, 'settings.update', 'settings', 1, body);
     });
     app.notify.everyone('settings');
     return { ok: true };
@@ -355,7 +369,7 @@ export async function adminRoutes(app: FastifyInstance, opts: { demoMode: boolea
   // ---- Reports, audit, feedback (FR-55, 56, 58) ---------------------------------------------
   app.get('/api/admin/reports/daily', pre, async (req) => {
     const q = (req.query as { date?: string }).date;
-    const date = q && isIsoDate(q) ? q : businessDate(Date.now(), getCutoff(db));
+    const date = q && isIsoDate(q) ? q : businessDate(Date.now(), await getCutoff(db));
     return dailyReport(db, date);
   });
 
@@ -369,7 +383,7 @@ export async function adminRoutes(app: FastifyInstance, opts: { demoMode: boolea
       where.push(lt(auditLog.at, new Date(Date.parse(q.to) + 86_400_000 - KARACHI_OFFSET_MS)));
     if (q.staffId && /^\d+$/.test(q.staffId)) where.push(eq(auditLog.staffId, Number(q.staffId)));
     if (q.action) where.push(eq(auditLog.action, q.action.slice(0, 50)));
-    return db
+    const rows = await db
       .select({
         id: auditLog.id,
         at: auditLog.at,
@@ -383,13 +397,12 @@ export async function adminRoutes(app: FastifyInstance, opts: { demoMode: boolea
       .leftJoin(staff, eq(staff.id, auditLog.staffId))
       .where(where.length ? and(...where) : undefined)
       .orderBy(desc(auditLog.id))
-      .limit(500)
-      .all()
-      .map((r) => ({ ...r, at: r.at.getTime(), details: r.details ?? null }));
+      .limit(500);
+    return rows.map((r) => ({ ...r, at: r.at.getTime(), details: r.details ?? null }));
   });
 
-  app.get('/api/admin/feedback', pre, async (): Promise<FeedbackView[]> =>
-    db
+  app.get('/api/admin/feedback', pre, async (): Promise<FeedbackView[]> => {
+    const rows = await db
       .select({
         id: feedback.id,
         rating: feedback.rating,
@@ -401,16 +414,15 @@ export async function adminRoutes(app: FastifyInstance, opts: { demoMode: boolea
       .innerJoin(tableSessions, eq(tableSessions.id, feedback.sessionId))
       .innerJoin(diningTables, eq(diningTables.id, tableSessions.tableId))
       .orderBy(desc(feedback.id))
-      .limit(500)
-      .all()
-      .map((f) => ({ ...f, createdAt: f.createdAt.getTime() })),
-  );
+      .limit(500);
+    return rows.map((f) => ({ ...f, createdAt: f.createdAt.getTime() }));
+  });
 
   // ---- Demo reset (FR-71) -------------------------------------------------------------------
   app.post('/api/admin/demo-reset', pre, async (_req, reply) => {
     if (!opts.demoMode) throw notFound();
     // Matches a fresh install afterwards, so no audit row; also logs everyone out.
-    seedDemo(db);
+    await seedDemo(db);
     app.notify.everyone('all');
     reply.clearCookie('sid', { path: '/' });
     return { ok: true };
