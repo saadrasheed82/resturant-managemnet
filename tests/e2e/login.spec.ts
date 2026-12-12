@@ -1,4 +1,7 @@
 import { test, expect } from '@playwright/test';
+import { resetDemo } from './reset';
+
+test.beforeEach(async ({ request }) => resetDemo(request));
 
 test('staff log in with a password, land on their screen, and log out', async ({ page }) => {
   await page.goto('/');

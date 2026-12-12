@@ -1,6 +1,9 @@
 // Cashier and admin screens (M4, M5): cancellations, unserved warning, cash closing, sold-out,
 // price changes, branding, QR regeneration, staff deactivation, report and audit log.
 import { test, expect, type Browser, type Page } from '@playwright/test';
+import { resetDemo } from './reset';
+
+test.beforeEach(async ({ request }) => resetDemo(request));
 
 async function staffPage(browser: Browser, account: RegExp): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
@@ -146,4 +149,50 @@ test('admin: sold-out and price changes, branding, QR regeneration, staff deacti
   // Daily report loads with figures
   await admin.getByRole('tab', { name: 'Daily report' }).click();
   await expect(admin.getByText('Total sales')).toBeVisible();
+});
+
+test('waiter orders for a table; late items turn red on the station; the bill prints as a receipt', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  // Grill items count as late after 1 minute for this test (FR-32)
+  const admin = await staffPage(browser, /Admin/);
+  const menu = (await (await admin.request.get('/api/admin/menu')).json()) as {
+    stations: { id: number; name: string }[];
+  };
+  const grillStation = menu.stations.find((s) => s.name.startsWith('Grill'))!;
+  const saved = await admin.request.put(`/api/admin/stations/${grillStation.id}`, {
+    data: { name: grillStation.name, delayMinutes: 1, active: true },
+  });
+  expect(saved.ok()).toBeTruthy();
+
+  // Waiter places an order for T9: it goes straight to the stations (FR-23)
+  const waiter = await staffPage(browser, /Waiter/);
+  await waiter.getByRole('tab', { name: 'New order' }).click();
+  await waiter.getByLabel('Table').selectOption({ label: 'T9' });
+  await waiter.getByRole('button', { name: 'Add Seekh Kabab' }).click();
+  await waiter
+    .getByRole('dialog')
+    .getByRole('button', { name: /^Add Rs/ })
+    .click();
+  await waiter.getByRole('button', { name: 'Send order to kitchen' }).click();
+  await expect(waiter.getByText('Order sent for table T9.')).toBeVisible();
+
+  const grill = await staffPage(browser, /Grill/);
+  const card = grill.getByRole('article', { name: 'Seekh Kabab for table T9' });
+  await expect(card).toBeVisible();
+  await expect(card).not.toHaveAttribute('data-late');
+  await grill.getByRole('button', { name: /Start \(turn on sound\)/ }).click();
+  await expect(grill.getByText('🔔 Sound on')).toBeVisible();
+  await expect(card).toHaveAttribute('data-late', 'true', { timeout: 80_000 });
+  await expect(grill.getByText(/1 late/)).toBeVisible();
+
+  // Printed bill shows only the receipt (FR-43)
+  const cashier = await staffPage(browser, /Cashier/);
+  await cashier.getByRole('button', { name: 'Table T9 bill' }).click();
+  await expect(cashier.getByTestId('cashier-total')).toBeVisible();
+  await cashier.emulateMedia({ media: 'print' });
+  await expect(cashier.getByText('TOTAL', { exact: true })).toBeVisible();
+  await expect(cashier.getByTestId('cashier-total')).toBeHidden();
+  await expect(cashier.getByRole('banner')).toBeHidden();
 });

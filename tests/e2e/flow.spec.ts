@@ -1,6 +1,9 @@
 // The core slice end to end (M2): scan → order → confirm → station → served → bill → paid → feedback.
 // Each role uses its own browser context, like separate devices in the restaurant.
 import { test, expect, type Browser, type Page } from '@playwright/test';
+import { resetDemo } from './reset';
+
+test.beforeEach(async ({ request }) => resetDemo(request));
 
 async function staffPage(browser: Browser, account: RegExp): Promise<Page> {
   const ctx = await browser.newContext();

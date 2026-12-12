@@ -1,8 +1,8 @@
 # Progress
 
-**Phase:** 5. Implementation (M6 polish) → 6. Testing
-**Next step:** Admin/cashier e2e tests, demo guide (FR-73), TEST_PLAN, security review.
-**Blocked / waiting on user:** Nothing.
+**Phase:** 8. Deployment (gate: waiting for approval)
+**Next step:** Choose a demo host and deploy (needs user approval and possibly a paid plan); try the app on a real phone and station tablet.
+**Blocked / waiting on user:** Approval and hosting choice for deployment.
 
 ## Plan (milestones; each ends with something that runs)
 Risks: (1) Native modules on Node 26 / Windows → choose pure-JS or prebuilt packages, verify at setup. (2) Phone browsers block autoplay sound → "Start" tap on station screen. (3) Weak restaurant Wi-Fi → idempotent orders + auto-reconnect + refetch. (4) Scope creep before the pitch → demo script (FR-73) drives priorities.
@@ -42,14 +42,17 @@ Risks: (1) Native modules on Node 26 / Windows → choose pure-JS or prebuilt pa
 
 ### M6 Demo polish and release
 - [x] Station delay highlight + sound (FR-32, 33)
-- [ ] Visual polish pass, demo reset (FR-71), demo guide (FR-73)
-- [ ] Testing phase: TEST_PLAN filled, edge cases
-- [ ] Security & quality review
+- [x] Visual polish pass, demo reset (FR-71), demo guide (FR-73)
+- [x] Testing phase: TEST_PLAN filled, edge cases
+- [x] Security & quality review
 - [ ] Deploy to a demo host (needs approval)
 
 ## Known issues
+- Not yet checked on real hardware: slow-3G load time on a phone (NFR-6), beep heard on a tablet (FR-33), reading the station screen from 2 m (NFR-10), printing a receipt and the QR sheet on paper.
+- Customers' bill shows "Regular" size names hidden by a text check (`size !== 'Regular'`); an item whose only size has another name shows that name. Cosmetic.
 
 ## Session log
+- 2026-12-12 (2): E2E for cashier/admin (cancel with reason, unserved warning, cash closing, audit filter, sold-out live, price change keeps bill, rebrand live, QR regenerate, staff deactivation, waiter order for table, late highlight, print layout); each e2e test starts from a demo reset. Security/quality review: fixed per-IP customer rate limits that would have capped a whole restaurant behind one Wi-Fi IP (D-11, found by new load test), customer bill no longer shows staff names (D-12), CSP upgrade-insecure-requests only in production so plain-http Wi-Fi demos load (D-13), money sums via `shared/money.ts`, `ws` advisory fixed (npm audit clean), login limit configurable (`LOGIN_LIMIT_PER_MINUTE`, default 10). README demo guide (FR-73) and restore steps; TEST_PLAN filled. Production build smoke-tested in Chrome. 81 unit/API + 8 e2e pass.
 - 2026-12-12: Found the full API (customer, waiter, station, cashier, admin, Socket.IO, daily backups) written but uncommitted and unlogged from an earlier session; 79 tests passed, so committed it. Built all web screens: customer phone (menu, sizes, cart, idempotent place order, live status, cancel, call waiter/bill, bill, feedback + Google link, branding), waiter (confirm/reject, ready → served, calls, order for a table), station (big cards, delay highlight, sound after Start), cashier (tables grid, bill, cancel/discount with reason, pay cash/card with unserved warning, print receipt, cash closing, sold-out), admin (menu & sizes, categories, stations, tables & QR print sheet/regenerate, staff, settings & branding, demo reset, daily report, audit log, feedback). E2E: full slice scan → paid → feedback, reject + customer cancel, invalid code. 79 unit/API + 5 e2e pass; build OK.
 - 2026-12-11: `shared/money.ts` (half-up rounding, line totals, discounts, `computeBill`, `formatPKR`), `shared/orders.ts` (order line input: qty 1-20, note ≤140, ≤50 lines), `server/services/pricing.ts` (`priceOrder`: menu prices + snapshots, rejects sold-out/inactive, ignores client prices). D-10: bills are recomputed from current lines. 40 unit/API tests pass; typecheck and lint clean.
 - 2026-12-10 (2): Design approved (D-6). Skeleton committed. DB: schema, migration `0000_init`, `openDb` (WAL, foreign keys, auto-migrate), demo seed + reset with tests; server auto-seeds an empty DB in demo mode. Added `discounts.amount` and `payments.bill_no` to match DESIGN.md. Then staff auth: signed httpOnly cookie sessions (hash stored), `requireRole` guard, rate-limited login, common error shape, login page with demo buttons, placeholder role screens; Playwright set up (D-9). M1 done. 16 unit/API + 2 e2e tests pass.

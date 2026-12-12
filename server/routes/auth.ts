@@ -17,9 +17,11 @@ import { DemoLoginBody, LoginBody, type LoginOptions, type Me } from '../../shar
 // Compared against when the username is unknown, so a wrong username takes as long as a wrong password.
 const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 10);
 
-const LOGIN_LIMIT = { rateLimit: { max: 10, timeWindow: '1 minute' } };
-
-export async function authRoutes(app: FastifyInstance, opts: { demoMode: boolean; secureCookies: boolean }) {
+export async function authRoutes(
+  app: FastifyInstance,
+  opts: { demoMode: boolean; secureCookies: boolean; loginsPerMinute: number },
+) {
+  const LOGIN_LIMIT = { rateLimit: { max: opts.loginsPerMinute, timeWindow: '1 minute' } };
   const { db } = app;
 
   const startSession = (reply: FastifyReply, user: Me) => {

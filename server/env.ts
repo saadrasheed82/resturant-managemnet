@@ -9,6 +9,8 @@ const EnvSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
+  // Login attempts allowed per minute from one IP address. Keep the default in real use.
+  LOGIN_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(10_000).default(10),
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
 });
 

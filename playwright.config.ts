@@ -7,6 +7,8 @@ const env = {
   SESSION_SECRET: 'e2e-secret-not-for-production',
   DEMO_MODE: 'true',
   NODE_ENV: 'test',
+  // The suite logs in many times a minute from one machine; real servers keep the default of 10.
+  LOGIN_LIMIT_PER_MINUTE: '1000',
 };
 
 export default defineConfig({

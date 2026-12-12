@@ -47,3 +47,17 @@ Rejected options: Playwright's bundled Chromium (about 150 MB extra download; ca
 Choice: `computeBill` works out every discount again from its kind and value each time a bill is shown. `discounts.amount` keeps what the discount took off when it was applied, for the audit trail. Percent discounts are a percentage of the full line total (or the bill after line discounts), capped at what is left. When there are several, the oldest is applied first.
 Why: Cancelling a line removes its discount automatically, and "10% off the bill" still means 10% if the table orders more later. The total can never go negative or out of step with the lines.
 Rejected options: Summing stored amounts (goes stale after a cancellation or a new order).
+
+## D-11: Customer rate limits count per phone, not per IP (2026-12-12)
+Choice: Ordering, calls, cancel and feedback limits are keyed by (a hash of) the phone's device key. Joining a table, which has no key yet, is limited per IP at 200/minute.
+Why: The load test showed that all phones in a restaurant share the Wi-Fi's single public IP, so a per-IP limit of 20 orders a minute would have capped the whole restaurant.
+Rejected options: Per-IP limits (block busy restaurants); no limits (spam).
+
+## D-12: Customers do not see which staff member gave a discount (2026-12-12)
+Choice: The customer bill shows the same lines, discounts, reasons and totals as the cashier's, with the staff name left out.
+Why: Staff names are internal; the audit log keeps them.
+
+## D-13: `upgrade-insecure-requests` only in production (2026-12-12)
+Choice: The Content-Security-Policy asks browsers to upgrade to HTTPS only when NODE_ENV=production.
+Why: On a plain-http demo over the restaurant Wi-Fi (e.g. http://192.168.1.20:3000), the header made phones try HTTPS for the app's own files, so the page would not load.
+

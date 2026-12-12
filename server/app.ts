@@ -31,6 +31,8 @@ export async function buildApp(env: Env, db: Db, opts: AppOptions = {}) {
       directives: {
         // Logos and menu photos may be hosted elsewhere; scripts stay same-origin only.
         'img-src': ["'self'", 'data:', 'https:'],
+        // Only behind HTTPS: on a plain-http demo over the restaurant Wi-Fi it would block the app's own files.
+        'upgrade-insecure-requests': env.NODE_ENV === 'production' ? [] : null,
       },
     },
   });
@@ -42,7 +44,11 @@ export async function buildApp(env: Env, db: Db, opts: AppOptions = {}) {
   app.decorate('notify', notify);
 
   app.get('/api/health', async () => ({ ok: true }));
-  await app.register(authRoutes, { demoMode: env.DEMO_MODE, secureCookies: env.NODE_ENV === 'production' });
+  await app.register(authRoutes, {
+    demoMode: env.DEMO_MODE,
+    secureCookies: env.NODE_ENV === 'production',
+    loginsPerMinute: env.LOGIN_LIMIT_PER_MINUTE,
+  });
   await app.register(publicRoutes);
   await app.register(staffRoutes);
   await app.register(adminRoutes, { demoMode: env.DEMO_MODE });
