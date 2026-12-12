@@ -19,8 +19,26 @@ export const forbidden = (message = 'You do not have access to this') =>
 export const notFound = (message = 'Not found') => new AppError(404, 'NOT_FOUND', message);
 export const conflict = (message: string, code = 'CONFLICT') => new AppError(409, code, message);
 
-export function registerErrorHandler(app: FastifyInstance): void {
+/** SQLite unique-constraint failures (possibly wrapped by Drizzle), e.g. a duplicate name. */
+function isUniqueViolation(err: unknown): boolean {
+  for (
+    let e = err as { code?: unknown; cause?: unknown } | undefined, i = 0;
+    e && i < 3;
+    e = e.cause as typeof e, i++
+  ) {
+    if (typeof e.code === 'string' && e.code.startsWith('SQLITE_CONSTRAINT_UNIQUE')) return true;
+  }
+  return false;
+}
+
+/** `spa` = also serve the web app's index.html for unknown non-API GET paths (production). */
+export function registerErrorHandler(app: FastifyInstance, spa = false): void {
   app.setErrorHandler((err: FastifyError | Error, request, reply) => {
+    if (isUniqueViolation(err)) {
+      return reply
+        .status(409)
+        .send({ error: { code: 'DUPLICATE', message: 'That name is already used. Choose another.' } });
+    }
     if (err instanceof AppError) {
       return reply.status(err.status).send({ error: { code: err.code, message: err.message } });
     }
@@ -47,7 +65,11 @@ export function registerErrorHandler(app: FastifyInstance): void {
       .send({ error: { code: 'SERVER_ERROR', message: 'Something went wrong. Please try again.' } });
   });
 
-  app.setNotFoundHandler((_request, reply) => {
-    reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Not found' } });
+  app.setNotFoundHandler((request, reply) => {
+    if (spa && request.method === 'GET' && !request.url.startsWith('/api/')) {
+      // Client-side routes such as /t/<token> or /cashier load the single-page app.
+      return reply.sendFile('index.html');
+    }
+    return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Not found' } });
   });
 }

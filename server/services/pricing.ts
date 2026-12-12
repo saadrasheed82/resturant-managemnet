@@ -1,7 +1,7 @@
 // Pricing service (FR-2, FR-4, FR-59, NFR-2): turns the client's {sizeId, qty, note} lines into
 // priced lines using today's menu. Any price the client sends is never read.
 import { eq, inArray } from 'drizzle-orm';
-import type { Db } from '../db/client.js';
+import type { Conn } from '../db/client.js';
 import { itemSizes, menuItems } from '../db/schema.js';
 import { badRequest, conflict } from '../lib/errors.js';
 import { lineTotal, sum } from '../../shared/money.js';
@@ -30,7 +30,7 @@ export interface PricedOrder {
  * inactive items or sizes, and 409 SOLD_OUT naming the sold-out items.
  * Pass a transaction as `db` so the prices read are the ones the order is saved with.
  */
-export function priceOrder(db: Db, input: readonly OrderLineInput[]): PricedOrder {
+export function priceOrder(db: Conn, input: readonly OrderLineInput[]): PricedOrder {
   const parsed = orderLinesInput.safeParse(input);
   if (!parsed.success) {
     const first = parsed.error.issues[0];

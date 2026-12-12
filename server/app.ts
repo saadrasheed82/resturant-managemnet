@@ -1,26 +1,55 @@
+import { existsSync } from 'node:fs';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
+import fastifyStatic from '@fastify/static';
 import type { Env } from './env.js';
 import type { Db } from './db/client.js';
 import { registerErrorHandler } from './lib/errors.js';
 import { authRoutes } from './routes/auth.js';
+import { publicRoutes } from './routes/public.js';
+import { staffRoutes } from './routes/staff.js';
+import { adminRoutes } from './routes/admin.js';
+import { attachRealtime, type Notifier } from './realtime.js';
 
-export async function buildApp(env: Env, db: Db) {
+export interface AppOptions {
+  /** Folder with the built web app (production). When set, the server also serves the pages. */
+  webRoot?: string;
+}
+
+export async function buildApp(env: Env, db: Db, opts: AppOptions = {}) {
   const app = Fastify({ logger: env.NODE_ENV !== 'test', trustProxy: env.NODE_ENV === 'production' });
 
   app.decorate('db', db);
   app.addHook('onClose', async () => db.$client.close());
 
-  registerErrorHandler(app);
-  await app.register(helmet);
+  const webRoot = opts.webRoot && existsSync(opts.webRoot) ? opts.webRoot : undefined;
+  registerErrorHandler(app, webRoot !== undefined);
+  await app.register(helmet, {
+    contentSecurityPolicy: {
+      directives: {
+        // Logos and menu photos may be hosted elsewhere; scripts stay same-origin only.
+        'img-src': ["'self'", 'data:', 'https:'],
+      },
+    },
+  });
   await app.register(cookie, { secret: env.SESSION_SECRET });
-  // Off by default; routes opt in with config.rateLimit (logins now, customer actions later).
+  // Off by default; routes opt in with config.rateLimit (logins, customer actions).
   await app.register(rateLimit, { global: false });
+
+  const notify: Notifier = attachRealtime(app);
+  app.decorate('notify', notify);
 
   app.get('/api/health', async () => ({ ok: true }));
   await app.register(authRoutes, { demoMode: env.DEMO_MODE, secureCookies: env.NODE_ENV === 'production' });
+  await app.register(publicRoutes);
+  await app.register(staffRoutes);
+  await app.register(adminRoutes, { demoMode: env.DEMO_MODE });
+
+  if (webRoot) {
+    await app.register(fastifyStatic, { root: webRoot, wildcard: false });
+  }
 
   return app;
 }
@@ -28,5 +57,6 @@ export async function buildApp(env: Env, db: Db) {
 declare module 'fastify' {
   interface FastifyInstance {
     db: Db;
+    notify: Notifier;
   }
 }

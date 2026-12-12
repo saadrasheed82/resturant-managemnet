@@ -1,7 +1,7 @@
 // Staff login sessions. The cookie holds a random token; the database stores only its SHA-256.
 import { createHash, randomBytes } from 'node:crypto';
 import { eq, lt } from 'drizzle-orm';
-import type { Db } from '../db/client.js';
+import type { Conn, Db } from '../db/client.js';
 import { staff, staffSessions } from '../db/schema.js';
 import type { Role } from '../../shared/enums.js';
 
@@ -51,6 +51,6 @@ export function deleteSession(db: Db, token: string): void {
 }
 
 /** Log a staff member out everywhere (used when they are deactivated). */
-export function deleteStaffSessions(db: Db, staffId: number): void {
+export function deleteStaffSessions(db: Conn, staffId: number): void {
   db.delete(staffSessions).where(eq(staffSessions.staffId, staffId)).run();
 }
