@@ -26,6 +26,7 @@ export const isServerUrl = (url: string) => /^postgres(ql)?:\/\//.test(url);
 /** Open the database at `url` and run any migrations it has not had yet. */
 export async function openDb(url: string): Promise<Db> {
   if (isServerUrl(url)) {
+    checkServerUrl(url);
     // prepare: false works with Supabase's pooler in transaction mode as well as session mode.
     const client = postgres(url, { max: 10, prepare: false, onnotice: () => {} });
     const db = drizzlePg(client, { schema });
@@ -37,6 +38,22 @@ export async function openDb(url: string): Promise<Db> {
   const db = wrapPglite(await PGlite.create(dataDir));
   await migrateLite(db as never, { migrationsFolder: MIGRATIONS });
   return db;
+}
+
+/** Catch the common .env mistake: a password with # / ? @ not percent-encoded splits the URL. */
+function checkServerUrl(url: string): void {
+  let parsed: URL | undefined;
+  try {
+    parsed = new URL(url);
+  } catch {
+    /* reported below */
+  }
+  if (!parsed || parsed.hash || !parsed.hostname.includes('.') || !parsed.password) {
+    throw new Error(
+      'DATABASE_URL is not a valid postgres URL. If the password contains # / ? @ or %, ' +
+        'write them as %23 %2F %3F %40 %25 (e.g. node -e "console.log(encodeURIComponent(\'your-password\'))").',
+    );
+  }
 }
 
 /** A Db over an open PGlite instance (tests clone a ready database and wrap the copy). */
