@@ -1,7 +1,7 @@
 # Progress
 
-**Phase:** 5. Implementation (M2 Core slice)
-**Next step:** M2: customer join + menu + cart + place order, idempotent (FR-1..5).
+**Phase:** 5. Implementation (M6 polish) → 6. Testing
+**Next step:** Admin/cashier e2e tests, demo guide (FR-73), TEST_PLAN, security review.
 **Blocked / waiting on user:** Nothing.
 
 ## Plan (milestones; each ends with something that runs)
@@ -14,34 +14,34 @@ Risks: (1) Native modules on Node 26 / Windows → choose pure-JS or prebuilt pa
 
 ### M2 Core slice: scan → order → confirm → station → served → paid
 - [x] Money helpers + pricing service with unit tests (NFR-1, 2)
-- [ ] Customer join + menu + cart + place order, idempotent (FR-1..5)
-- [ ] Waiter confirm/reject, device trust (FR-20, A-5)
-- [ ] Station screen: own items, Preparing → Ready (FR-30, 31)
-- [ ] Waiter ready list → Served (FR-21)
-- [ ] Cashier open tables, bill, mark Paid → session closes (FR-40, 42, 12)
-- [ ] Socket.IO live updates (FR-6, NFR-7)
-- [ ] End-to-end test of the whole slice
+- [x] Customer join + menu + cart + place order, idempotent (FR-1..5)
+- [x] Waiter confirm/reject, device trust (FR-20, A-5)
+- [x] Station screen: own items, Preparing → Ready (FR-30, 31)
+- [x] Waiter ready list → Served (FR-21)
+- [x] Cashier open tables, bill, mark Paid → session closes (FR-40, 42, 12)
+- [x] Socket.IO live updates (FR-6, NFR-7)
+- [x] End-to-end test of the whole slice
 
 ### M3 Customer extras
-- [ ] Order status view, order more, cancel before confirm (FR-6..8)
-- [ ] Call waiter / request bill + waiter calls tab (FR-9, 22)
-- [ ] Bill view, feedback + Google link (FR-10, 11)
-- [ ] Waiter places order for a table (FR-23)
+- [x] Order status view, order more, cancel before confirm (FR-6..8)
+- [x] Call waiter / request bill + waiter calls tab (FR-9, 22)
+- [x] Bill view, feedback + Google link (FR-10, 11)
+- [x] Waiter places order for a table (FR-23)
 
 ### M4 Cashier
-- [ ] Cancel items + discounts with reason, audit (FR-41, 56)
-- [ ] Printable bill, unserved-item warning (FR-43, 45)
-- [ ] Daily cash closing (FR-44)
+- [x] Cancel items + discounts with reason, audit (FR-41, 56)
+- [x] Printable bill, unserved-item warning (FR-43, 45)
+- [x] Daily cash closing (FR-44)
 
 ### M5 Admin
-- [ ] Menu, categories, sizes, sold-out, stations (FR-50..52, 59)
-- [ ] Tables + QR print sheet + regenerate (FR-53)
-- [ ] Staff management (FR-54)
-- [ ] Settings & branding (FR-57)
-- [ ] Daily sales report, audit log, feedback list (FR-55, 56, 58)
+- [x] Menu, categories, sizes, sold-out, stations (FR-50..52, 59)
+- [x] Tables + QR print sheet + regenerate (FR-53)
+- [x] Staff management (FR-54)
+- [x] Settings & branding (FR-57)
+- [x] Daily sales report, audit log, feedback list (FR-55, 56, 58)
 
 ### M6 Demo polish and release
-- [ ] Station delay highlight + sound (FR-32, 33)
+- [x] Station delay highlight + sound (FR-32, 33)
 - [ ] Visual polish pass, demo reset (FR-71), demo guide (FR-73)
 - [ ] Testing phase: TEST_PLAN filled, edge cases
 - [ ] Security & quality review
@@ -50,6 +50,7 @@ Risks: (1) Native modules on Node 26 / Windows → choose pure-JS or prebuilt pa
 ## Known issues
 
 ## Session log
+- 2026-12-12: Found the full API (customer, waiter, station, cashier, admin, Socket.IO, daily backups) written but uncommitted and unlogged from an earlier session; 79 tests passed, so committed it. Built all web screens: customer phone (menu, sizes, cart, idempotent place order, live status, cancel, call waiter/bill, bill, feedback + Google link, branding), waiter (confirm/reject, ready → served, calls, order for a table), station (big cards, delay highlight, sound after Start), cashier (tables grid, bill, cancel/discount with reason, pay cash/card with unserved warning, print receipt, cash closing, sold-out), admin (menu & sizes, categories, stations, tables & QR print sheet/regenerate, staff, settings & branding, demo reset, daily report, audit log, feedback). E2E: full slice scan → paid → feedback, reject + customer cancel, invalid code. 79 unit/API + 5 e2e pass; build OK.
 - 2026-12-11: `shared/money.ts` (half-up rounding, line totals, discounts, `computeBill`, `formatPKR`), `shared/orders.ts` (order line input: qty 1-20, note ≤140, ≤50 lines), `server/services/pricing.ts` (`priceOrder`: menu prices + snapshots, rejects sold-out/inactive, ignores client prices). D-10: bills are recomputed from current lines. 40 unit/API tests pass; typecheck and lint clean.
 - 2026-12-10 (2): Design approved (D-6). Skeleton committed. DB: schema, migration `0000_init`, `openDb` (WAL, foreign keys, auto-migrate), demo seed + reset with tests; server auto-seeds an empty DB in demo mode. Added `discounts.amount` and `payments.bill_no` to match DESIGN.md. Then staff auth: signed httpOnly cookie sessions (hash stored), `requireRole` guard, rate-limited login, common error shape, login page with demo buttons, placeholder role screens; Playwright set up (D-9). M1 done. 16 unit/API + 2 e2e tests pass.
 - 2026-12-10: New project (dine-in restaurant management web app, sales demo for restaurant owners). User supplied the full spec and answered the open questions (no tax, sizes yes, small scale, confirm every new phone). Requirements approved. Wrote the plan and DESIGN.md; waiting on design approval.
