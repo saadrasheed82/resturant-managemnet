@@ -24,6 +24,7 @@ export function LoginPage() {
   const { me, setMe } = useAuth();
   const navigate = useNavigate();
   const [options, setOptions] = useState<LoginOptions | null>(null);
+  const [optionsFailed, setOptionsFailed] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -32,7 +33,10 @@ export function LoginPage() {
   useEffect(() => {
     api<LoginOptions>('/api/auth/options')
       .then(setOptions)
-      .catch(() => setOptions(null));
+      .catch(() => {
+        setOptions(null);
+        setOptionsFailed(true);
+      });
   }, []);
 
   if (me) return <Navigate to={HOME_BY_ROLE[me.role]} replace />;
@@ -121,6 +125,12 @@ export function LoginPage() {
               Log in
             </button>
           </form>
+
+          {optionsFailed && (
+            <p role="status" className="rounded-2xl bg-[#fde8e6] px-4 py-2.5 text-sm text-[#8a1c12]">
+              Cannot reach the server, so the one-click demo logins are hidden. Try again in a moment.
+            </p>
+          )}
 
           {options?.demoMode && options.demoAccounts.length > 0 && (
             <section>
