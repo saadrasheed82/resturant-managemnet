@@ -31,8 +31,23 @@ await build({
   format: 'esm',
   target: 'node22',
   sourcemap: 'linked',
-  // PGlite is only for tests and offline dev; the function always uses the Supabase URL.
-  external: ['@electric-sql/pglite', '@electric-sql/pglite/*'],
+  // PGlite is only for tests and offline dev; the function always uses the Supabase URL. The
+  // function folder has no node_modules, so PGlite must not be imported at all: esbuild inlines
+  // client.ts's dynamic import('./pglite.js') and would hoist PGlite's imports to the top of the
+  // bundle, crashing the function at load. Swap that module for a stub that throws if ever used.
+  plugins: [
+    {
+      name: 'no-pglite',
+      setup(b) {
+        b.onResolve({ filter: /^\.\/pglite\.js$/ }, () => ({ path: 'pglite-stub', namespace: 'stub' }));
+        b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({
+          contents:
+            "export async function openPglite() { throw new Error('DATABASE_URL must be a postgres:// URL on Vercel'); }",
+          loader: 'js',
+        }));
+      },
+    },
+  ],
   banner: {
     js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);",
   },

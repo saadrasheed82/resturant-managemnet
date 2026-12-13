@@ -13,3 +13,4 @@ data/backups/
 .shots/
 *.webp
 .vercel
+.env.vercel
