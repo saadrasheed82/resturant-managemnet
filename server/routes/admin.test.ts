@@ -20,14 +20,14 @@ async function setup(overrides: Record<string, string> = {}) {
 describe('admin access (FR-60)', () => {
   it('only admins reach admin endpoints', async () => {
     const { app } = await setup();
-    const cashier = await Staff.as(app, 'cashier');
+    const counter = await Staff.as(app, 'counter');
     for (const url of [
       '/api/admin/menu',
       '/api/admin/staff',
       '/api/admin/audit',
       '/api/admin/reports/daily',
     ]) {
-      expect((await cashier.get(url)).statusCode).toBe(403);
+      expect((await counter.get(url)).statusCode).toBe(403);
       expect((await app.inject({ method: 'GET', url })).statusCode).toBe(401);
     }
   });
@@ -120,7 +120,7 @@ describe('staff management (FR-54)', () => {
       name: 'Bilal',
       username: 'bilal',
       password: 'longpassword',
-      role: 'WAITER',
+      role: 'COUNTER',
     });
     expect(res.statusCode).toBe(200);
     const id = res.json().id;
@@ -134,7 +134,7 @@ describe('staff management (FR-54)', () => {
     expect(login.statusCode).toBe(200);
     const cookie = `sid=${login.cookies.find((c) => c.name === 'sid')!.value}`;
 
-    await admin.put(`/api/admin/staff/${id}`, { name: 'Bilal', role: 'WAITER', active: false });
+    await admin.put(`/api/admin/staff/${id}`, { name: 'Bilal', role: 'COUNTER', active: false });
     expect((await app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie } })).statusCode).toBe(
       401,
     );
@@ -157,14 +157,14 @@ describe('staff management (FR-54)', () => {
     expect(noStation.statusCode).toBe(400);
     const self = await admin.put('/api/admin/staff/1', { name: 'Admin', role: 'ADMIN', active: false });
     expect(self.statusCode).toBe(409);
-    expect((await admin.post('/api/admin/staff/3/password', { password: 'short' })).statusCode).toBe(400);
-    expect((await admin.post('/api/admin/staff/3/password', { password: 'newpassword1' })).statusCode).toBe(
+    expect((await admin.post('/api/admin/staff/2/password', { password: 'short' })).statusCode).toBe(400);
+    expect((await admin.post('/api/admin/staff/2/password', { password: 'newpassword1' })).statusCode).toBe(
       200,
     );
     const old = await app.inject({
       method: 'POST',
       url: '/api/auth/login',
-      payload: { username: 'waiter', password: DEMO_PASSWORD },
+      payload: { username: 'counter', password: DEMO_PASSWORD },
     });
     expect(old.statusCode).toBe(401);
   });

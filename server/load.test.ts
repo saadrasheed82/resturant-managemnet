@@ -24,23 +24,22 @@ describe('load (NFR-8)', () => {
     const phones = await Promise.all(tokens.map((t) => Phone.join(app, t)));
     // Ten screens; the same account may be open on two devices (one login each would hit the login rate limit).
     const users = [
-      'waiter',
-      'cashier',
+      'counter',
+      'counter',
       'admin',
       'grill',
       'karahi',
       'pizza',
       'drinks',
-      'waiter',
-      'cashier',
+      'counter',
+      'counter',
       'admin',
     ];
     const accounts = new Map<string, Staff>([['admin', admin]]);
     for (const u of users) if (!accounts.has(u)) accounts.set(u, await Staff.as(app, u));
     const staff = users.map((u) => accounts.get(u)!);
     const screens: Record<string, string> = {
-      waiter: '/api/waiter/pending',
-      cashier: '/api/tables',
+      counter: '/api/counter/pending',
       admin: '/api/tables',
       grill: '/api/station/items',
       karahi: '/api/station/items',
@@ -67,7 +66,7 @@ describe('load (NFR-8)', () => {
     expect(await db.select().from(orders)).toHaveLength(15);
     expect(elapsed).toBeLessThan(5000);
 
-    const pending = (await staff[0]!.get('/api/waiter/pending')).json();
+    const pending = (await staff[0]!.get('/api/counter/pending')).json();
     expect(pending).toHaveLength(15);
   });
 

@@ -74,3 +74,8 @@ Choice: The app is published on Vercel and nowhere else (user's firm requirement
 - Rate limits are counted per function instance, so they are looser than on one server; acceptable for a demo.
 Why: Vercel is the only allowed host. Supabase is already in use, so its Realtime needs no new service.
 Rejected options: Polling only (more function calls, slower updates); Vercel-hosted WebSockets (not supported); a separate WebSocket host (not allowed); Supabase Storage for backups (needs the service-role secret on Vercel).
+
+## D-16: One Counter role instead of Waiter and Cashier (2026-12-14)
+Choice: Staff roles are Counter, Station and Admin. Customer orders arrive at the counter; the counter confirms them (first order from each phone, A-5) and the items go to their stations (grill, pizza, ...); ready items are served from the counter; the counter takes payment, cancels/discounts with a reason and does the cash closing. One screen, `/counter`, with tabs: Confirm, Ready to serve, Table calls, Tables & bills, New order, Cash closing, Sold out. API paths `/api/waiter/*` became `/api/counter/*`. Migration `0002_counter_role` turns existing Waiter and Cashier accounts into Counter; restoring an older backup does the same. Old `/waiter` and `/cashier` links redirect to `/counter`. The demo account is `counter` (password unchanged). The customer's "Call waiter" button is now "Call staff"; the call type stays `WAITER` inside the database.
+Why: User request: the restaurant runs a counter that does both jobs.
+Rejected options: Keeping both roles and only adding a combined one (more roles to explain in a demo, and the split no longer matches how the restaurant works).

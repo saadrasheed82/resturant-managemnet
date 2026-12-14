@@ -23,10 +23,10 @@ describe('staff login (FR-60)', () => {
     const res = await app.inject({
       method: 'POST',
       url: '/api/auth/login',
-      payload: { username: 'Cashier ', password: DEMO_PASSWORD },
+      payload: { username: 'Counter ', password: DEMO_PASSWORD },
     });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toMatchObject({ username: 'cashier', role: 'CASHIER' });
+    expect(res.json()).toMatchObject({ username: 'counter', role: 'COUNTER' });
     expect(res.json()).not.toHaveProperty('passwordHash');
     const c = res.cookies.find((x) => x.name === 'sid')!;
     expect(c.httpOnly).toBe(true);
@@ -37,13 +37,13 @@ describe('staff login (FR-60)', () => {
       url: '/api/auth/me',
       headers: { cookie: `sid=${c.value}` },
     });
-    expect(me.json()).toMatchObject({ username: 'cashier', role: 'CASHIER' });
+    expect(me.json()).toMatchObject({ username: 'counter', role: 'COUNTER' });
   });
 
   it('refuses a wrong password or unknown user with the same message', async () => {
     const { app } = await setup();
     for (const payload of [
-      { username: 'cashier', password: 'nope' },
+      { username: 'counter', password: 'nope' },
       { username: 'ghost', password: DEMO_PASSWORD },
     ]) {
       const res = await app.inject({ method: 'POST', url: '/api/auth/login', payload });
@@ -62,7 +62,7 @@ describe('staff login (FR-60)', () => {
 
   it('stores only a hash of the session token', async () => {
     const { app, db } = await setup();
-    const cookie = await loginAs(app, 'waiter');
+    const cookie = await loginAs(app, 'counter');
     const token = cookie.split('=')[1]!.split('.')[0]!;
     const rows = await db.select().from(staffSessions);
     expect(rows).toHaveLength(1);
@@ -71,7 +71,7 @@ describe('staff login (FR-60)', () => {
 
   it('logout ends the session', async () => {
     const { app } = await setup();
-    const cookie = await loginAs(app, 'waiter');
+    const cookie = await loginAs(app, 'counter');
     await app.inject({ method: 'POST', url: '/api/auth/logout', headers: { cookie } });
     const me = await app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie } });
     expect(me.statusCode).toBe(401);
@@ -79,25 +79,25 @@ describe('staff login (FR-60)', () => {
 
   it('rejects a tampered cookie', async () => {
     const { app } = await setup();
-    const cookie = await loginAs(app, 'waiter');
+    const cookie = await loginAs(app, 'counter');
     const me = await app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie: cookie + 'x' } });
     expect(me.statusCode).toBe(401);
   });
 
   it('a deactivated staff member cannot log in and loses existing sessions', async () => {
     const { app, db } = await setup();
-    const cookie = await loginAs(app, 'waiter');
-    await db.update(staff).set({ active: false }).where(eq(staff.username, 'waiter'));
+    const cookie = await loginAs(app, 'counter');
+    await db.update(staff).set({ active: false }).where(eq(staff.username, 'counter'));
     // Even before sessions are deleted, an inactive account is refused.
     expect((await app.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie } })).statusCode).toBe(
       401,
     );
-    const waiter = (await db.select().from(staff).where(eq(staff.username, 'waiter')))[0]!;
-    deleteStaffSessions(db, waiter.id);
+    const counter = (await db.select().from(staff).where(eq(staff.username, 'counter')))[0]!;
+    deleteStaffSessions(db, counter.id);
     const res = await app.inject({
       method: 'POST',
       url: '/api/auth/login',
-      payload: { username: 'waiter', password: DEMO_PASSWORD },
+      payload: { username: 'counter', password: DEMO_PASSWORD },
     });
     expect(res.statusCode).toBe(401);
   });
@@ -119,20 +119,20 @@ describe('staff login (FR-60)', () => {
 });
 
 describe('role guard (FR-60)', () => {
-  it('a waiter calling a cashier-only endpoint gets forbidden; no login gets unauthorized', async () => {
+  it('a station calling a counter-only endpoint gets forbidden; no login gets unauthorized', async () => {
     const { app } = await setup();
-    app.get('/api/test/cashier-only', { preHandler: requireRole('CASHIER', 'ADMIN') }, async (req) => ({
+    app.get('/api/test/counter-only', { preHandler: requireRole('COUNTER', 'ADMIN') }, async (req) => ({
       who: req.staff?.username,
     }));
-    const url = '/api/test/cashier-only';
+    const url = '/api/test/counter-only';
     expect((await app.inject({ method: 'GET', url })).statusCode).toBe(401);
-    const waiter = await loginAs(app, 'waiter');
-    const w = await app.inject({ method: 'GET', url, headers: { cookie: waiter } });
-    expect(w.statusCode).toBe(403);
-    expect(w.json().error.code).toBe('FORBIDDEN');
-    const cashier = await loginAs(app, 'cashier');
-    const c = await app.inject({ method: 'GET', url, headers: { cookie: cashier } });
-    expect(c.json()).toEqual({ who: 'cashier' });
+    const grill = await loginAs(app, 'grill');
+    const g = await app.inject({ method: 'GET', url, headers: { cookie: grill } });
+    expect(g.statusCode).toBe(403);
+    expect(g.json().error.code).toBe('FORBIDDEN');
+    const counter = await loginAs(app, 'counter');
+    const c = await app.inject({ method: 'GET', url, headers: { cookie: counter } });
+    expect(c.json()).toEqual({ who: 'counter' });
   });
 });
 

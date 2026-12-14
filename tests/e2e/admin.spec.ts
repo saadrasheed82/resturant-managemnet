@@ -1,4 +1,4 @@
-// Cashier and admin screens (M4, M5): cancellations, unserved warning, cash closing, sold-out,
+// Counter (money side) and admin screens (M4, M5): cancellations, unserved warning, cash closing, sold-out,
 // price changes, branding, QR regeneration, staff deactivation, report and audit log.
 import { test, expect, type Browser, type Page } from '@playwright/test';
 import { resetDemo } from './reset';
@@ -27,7 +27,7 @@ async function phoneAt(browser: Browser, token: string): Promise<Page> {
   return phone;
 }
 
-test('cashier cancels an item with a reason, is warned about unserved items, and closes cash', async ({
+test('counter cancels an item with a reason, is warned about unserved items, and closes cash', async ({
   browser,
 }) => {
   test.setTimeout(90_000);
@@ -37,41 +37,40 @@ test('cashier cancels an item with a reason, is warned about unserved items, and
   await phone.getByRole('button', { name: 'Add Sweet Lassi' }).click();
   await phone.getByRole('button', { name: /Cart/ }).click();
   await phone.getByRole('button', { name: /Place order/ }).click();
-  await expect(phone.getByText('Waiting for a waiter to confirm')).toBeVisible();
+  await expect(phone.getByText('Waiting for the counter to confirm')).toBeVisible();
 
-  const cashier = await staffPage(browser, /Cashier/);
-  // Cashiers can confirm too (Waiter screen link)
-  await cashier.getByRole('link', { name: 'Waiter' }).click();
-  await cashier
+  // One Counter screen confirms the order and takes the payment (D-16)
+  const counter = await staffPage(browser, /Counter/);
+  await counter
     .getByRole('region', { name: 'Pending order table T7' })
     .getByRole('button', { name: 'Confirm' })
     .click();
-  await cashier.getByRole('link', { name: 'Cashier' }).click();
+  await counter.getByRole('tab', { name: /Tables & bills/ }).click();
 
-  await cashier.getByRole('button', { name: 'Table T7 bill' }).click();
-  const total = cashier.getByTestId('cashier-total');
+  await counter.getByRole('button', { name: 'Table T7 bill' }).click();
+  const total = counter.getByTestId('counter-total');
   const before = await total.textContent();
-  await cashier.getByRole('button', { name: 'Cancel', exact: true }).first().click();
-  const dialog = cashier.getByRole('dialog');
+  await counter.getByRole('button', { name: 'Cancel', exact: true }).first().click();
+  const dialog = counter.getByRole('dialog');
   await expect(dialog.getByRole('button', { name: 'Cancel item' })).toBeDisabled();
   await dialog.getByLabel('Reason').fill('Customer changed mind');
   await dialog.getByRole('button', { name: 'Cancel item' }).click();
   await expect(total).not.toHaveText(before!);
-  await expect(cashier.getByText('(Customer changed mind)')).toBeVisible();
+  await expect(counter.getByText('(Customer changed mind)')).toBeVisible();
 
   // The other item is not served: payment needs an explicit tick
-  await cashier.getByRole('button', { name: 'Paid · Card' }).click();
-  await expect(cashier.getByText(/item\(s\) are not served yet/)).toBeVisible();
-  await expect(cashier.getByRole('button', { name: 'Mark paid' })).toBeDisabled();
-  await cashier.getByLabel('Charge for unserved items').check();
-  await cashier.getByRole('button', { name: 'Mark paid' }).click();
-  await expect(cashier.getByRole('status')).toContainText('Bill #');
+  await counter.getByRole('button', { name: 'Paid · Card' }).click();
+  await expect(counter.getByText(/item\(s\) are not served yet/)).toBeVisible();
+  await expect(counter.getByRole('button', { name: 'Mark paid' })).toBeDisabled();
+  await counter.getByLabel('Charge for unserved items').check();
+  await counter.getByRole('button', { name: 'Mark paid' }).click();
+  await expect(counter.getByRole('status')).toContainText('Bill #');
 
-  await cashier.getByRole('tab', { name: 'Cash closing' }).click();
-  await cashier.getByLabel('Counted cash (Rs)').fill('0');
-  cashier.once('dialog', (d) => void d.accept());
-  await cashier.getByRole('button', { name: 'Save cash closing' }).click();
-  await expect(cashier.getByText('Closed ✓')).toBeVisible();
+  await counter.getByRole('tab', { name: 'Cash closing' }).click();
+  await counter.getByLabel('Counted cash (Rs)').fill('0');
+  counter.once('dialog', (d) => void d.accept());
+  await counter.getByRole('button', { name: 'Save cash closing' }).click();
+  await expect(counter.getByText('Closed ✓')).toBeVisible();
 
   // Admin's audit log shows the cancellation with its reason
   await admin.getByRole('tab', { name: 'Audit log' }).click();
@@ -98,8 +97,8 @@ test('admin: sold-out and price changes, branding, QR regeneration, staff deacti
   await phone.getByRole('button', { name: 'Add Gulab Jamun' }).click();
   await phone.getByRole('button', { name: /Cart/ }).click();
   await phone.getByRole('button', { name: /Place order/ }).click();
-  await expect(phone.getByText('Waiting for a waiter to confirm')).toBeVisible();
-  await admin.getByRole('link', { name: 'Waiter' }).click();
+  await expect(phone.getByText('Waiting for the counter to confirm')).toBeVisible();
+  await admin.getByRole('link', { name: 'Counter' }).click();
   await admin
     .getByRole('region', { name: 'Pending order table T8' })
     .getByRole('button', { name: 'Confirm' })
@@ -132,10 +131,10 @@ test('admin: sold-out and price changes, branding, QR regeneration, staff deacti
   await expect(stale.getByRole('heading', { name: 'This code is not valid' })).toBeVisible();
 
   // Deactivated staff are logged out and cannot log in
-  const waiter = await staffPage(browser, /Waiter/);
+  const counter = await staffPage(browser, /Counter/);
   await admin.getByRole('tab', { name: 'Staff' }).click();
   await admin
-    .getByRole('row', { name: /waiter/ })
+    .getByRole('row', { name: /counter/ })
     .getByRole('button', { name: 'Edit' })
     .click();
   await admin
@@ -143,15 +142,15 @@ test('admin: sold-out and price changes, branding, QR regeneration, staff deacti
     .getByLabel(/Active/)
     .uncheck();
   await admin.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
-  await expect(admin.getByRole('row', { name: /waiter/ })).toContainText('Deactivated');
-  expect((await waiter.request.get('/api/waiter/pending')).status()).toBe(401);
+  await expect(admin.getByRole('row', { name: /counter/ })).toContainText('Deactivated');
+  expect((await counter.request.get('/api/counter/pending')).status()).toBe(401);
 
   // Daily report loads with figures
   await admin.getByRole('tab', { name: 'Daily report' }).click();
   await expect(admin.getByText('Total sales')).toBeVisible();
 });
 
-test('waiter orders for a table; late items turn red on the station; the bill prints as a receipt', async ({
+test('counter orders for a table; late items turn red on the station; the bill prints as a receipt', async ({
   browser,
 }) => {
   test.setTimeout(180_000);
@@ -166,17 +165,17 @@ test('waiter orders for a table; late items turn red on the station; the bill pr
   });
   expect(saved.ok()).toBeTruthy();
 
-  // Waiter places an order for T9: it goes straight to the stations (FR-23)
-  const waiter = await staffPage(browser, /Waiter/);
-  await waiter.getByRole('tab', { name: 'New order' }).click();
-  await waiter.getByLabel('Table').selectOption({ label: 'T9' });
-  await waiter.getByRole('button', { name: 'Add Seekh Kabab' }).click();
-  await waiter
+  // Counter places an order for T9: it goes straight to the stations (FR-23)
+  const counter = await staffPage(browser, /Counter/);
+  await counter.getByRole('tab', { name: 'New order' }).click();
+  await counter.getByLabel('Table').selectOption({ label: 'T9' });
+  await counter.getByRole('button', { name: 'Add Seekh Kabab' }).click();
+  await counter
     .getByRole('dialog')
     .getByRole('button', { name: /^Add Rs/ })
     .click();
-  await waiter.getByRole('button', { name: 'Send order to kitchen' }).click();
-  await expect(waiter.getByText('Order sent for table T9.')).toBeVisible();
+  await counter.getByRole('button', { name: 'Send order to kitchen' }).click();
+  await expect(counter.getByText('Order sent for table T9.')).toBeVisible();
 
   const grill = await staffPage(browser, /Grill/);
   const card = grill.getByRole('article', { name: 'Seekh Kabab for table T9' });
@@ -188,11 +187,11 @@ test('waiter orders for a table; late items turn red on the station; the bill pr
   await expect(grill.getByText(/1 late/)).toBeVisible();
 
   // Printed bill shows only the receipt (FR-43)
-  const cashier = await staffPage(browser, /Cashier/);
-  await cashier.getByRole('button', { name: 'Table T9 bill' }).click();
-  await expect(cashier.getByTestId('cashier-total')).toBeVisible();
-  await cashier.emulateMedia({ media: 'print' });
-  await expect(cashier.getByText('TOTAL', { exact: true })).toBeVisible();
-  await expect(cashier.getByTestId('cashier-total')).toBeHidden();
-  await expect(cashier.getByRole('banner')).toBeHidden();
+  await counter.getByRole('tab', { name: /Tables & bills/ }).click();
+  await counter.getByRole('button', { name: 'Table T9 bill' }).click();
+  await expect(counter.getByTestId('counter-total')).toBeVisible();
+  await counter.emulateMedia({ media: 'print' });
+  await expect(counter.getByText('TOTAL', { exact: true })).toBeVisible();
+  await expect(counter.getByTestId('counter-total')).toBeHidden();
+  await expect(counter.getByRole('banner')).toBeHidden();
 });

@@ -1,23 +1,11 @@
-// Waiter (FR-20..23): confirm first orders, serve ready items, answer calls, order for a table.
-import { useCallback, useRef, useState } from 'react';
+// Counter, order side (FR-20..23): confirm first orders, serve ready items, answer calls, order for a table.
+import { useRef, useState } from 'react';
 import { api, newIdempotencyKey } from '../lib/api';
 import { useLive, useLoad, useNow } from '../lib/live';
 import { MenuBrowser, QtyStepper } from '../menu/MenuBrowser';
 import { orderPayload, priceCart, useCart } from '../menu/cart';
-import {
-  Button,
-  Card,
-  Empty,
-  ErrorText,
-  OfflineBanner,
-  ReasonDialog,
-  Tabs,
-  minutesAgo,
-  pkr,
-  useAction,
-} from '../ui';
-import { StaffLayout } from './StaffLayout';
-import { IconCloche, IconHand, IconReceipt } from '../icons';
+import { Button, Card, Empty, ErrorText, ReasonDialog, minutesAgo, pkr, useAction } from '../ui';
+import { IconHand, IconReceipt } from '../icons';
 import { lineTotal } from '../../../shared/money';
 import type {
   CallView,
@@ -27,45 +15,7 @@ import type {
   TableSummaryView,
 } from '../../../shared/views';
 
-type Tab = 'confirm' | 'ready' | 'calls' | 'order';
-
-export function WaiterPage() {
-  const [tab, setTab] = useState<Tab>('confirm');
-  const pending = useLoad(() => api<PendingOrderView[]>('/api/waiter/pending'));
-  const ready = useLoad(() => api<ReadyItemView[]>('/api/waiter/ready'));
-  const calls = useLoad(() => api<CallView[]>('/api/calls'));
-  const [p, r, c] = [pending.reload, ready.reload, calls.reload];
-  const refreshAll = useCallback(() => {
-    void p();
-    void r();
-    void c();
-  }, [p, r, c]);
-  const connected = useLive(refreshAll);
-
-  return (
-    <StaffLayout title="Waiter" icon={<IconCloche size={24} />} lead={['orders, calls and', 'tables']}>
-      <OfflineBanner connected={connected} />
-      <Tabs
-        active={tab}
-        onChange={setTab}
-        tabs={[
-          { key: 'confirm', label: 'Confirm', count: pending.data?.length },
-          { key: 'ready', label: 'Ready to serve', count: ready.data?.length },
-          { key: 'calls', label: 'Table calls', count: calls.data?.length },
-          { key: 'order', label: 'New order' },
-        ]}
-      />
-      {tab === 'confirm' && (
-        <PendingList orders={pending.data} error={pending.error} onChanged={refreshAll} />
-      )}
-      {tab === 'ready' && <ReadyList items={ready.data} error={ready.error} onChanged={refreshAll} />}
-      {tab === 'calls' && <CallList calls={calls.data} error={calls.error} onChanged={refreshAll} />}
-      {tab === 'order' && <StaffOrder onPlaced={refreshAll} />}
-    </StaffLayout>
-  );
-}
-
-function PendingList({
+export function PendingList({
   orders,
   error,
   onChanged,
@@ -147,7 +97,7 @@ function PendingList({
   );
 }
 
-function ReadyList({
+export function ReadyList({
   items,
   error,
   onChanged,
@@ -203,7 +153,7 @@ function ReadyList({
   );
 }
 
-function CallList({
+export function CallList({
   calls,
   error,
   onChanged,
@@ -252,7 +202,7 @@ function CallList({
 }
 
 /** Waiter orders on a customer's behalf; staff orders go straight to the stations (FR-23). */
-function StaffOrder({ onPlaced }: { onPlaced: () => void }) {
+export function StaffOrder({ onPlaced }: { onPlaced: () => void }) {
   const menu = useLoad(() => api<MenuView>('/api/staff/menu'));
   const tables = useLoad(() => api<TableSummaryView[]>('/api/tables'));
   useLive(() => void menu.reload());

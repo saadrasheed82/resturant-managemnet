@@ -1,5 +1,5 @@
-// Cashier (FR-40..45, FR-51): open tables, bills, cancellations/discounts, payment, cash closing.
-import { useCallback, useState } from 'react';
+// Counter, money side (FR-40..45, FR-51): open tables, bills, cancellations/discounts, payment, cash closing.
+import { useState } from 'react';
 import { api } from '../lib/api';
 import { useLive, useLoad, useNow } from '../lib/live';
 import {
@@ -9,18 +9,15 @@ import {
   ErrorText,
   Field,
   Modal,
-  OfflineBanner,
   PillMeter,
   StatCard,
   ReasonDialog,
   StatusBadge,
-  Tabs,
   inputCls,
   minutesAgo,
   pkr,
   useAction,
 } from '../ui';
-import { StaffLayout } from './StaffLayout';
 import { IconCheck, IconPrinter, IconReceipt, IconTable, IconWallet, IconWarning } from '../icons';
 import { sum } from '../../../shared/money';
 import { karachiDateTime } from '../../../shared/time';
@@ -33,61 +30,45 @@ import type {
 } from '../../../shared/views';
 import type { DiscountKind, PaymentMethod } from '../../../shared/enums';
 
-type Tab = 'tables' | 'cash' | 'soldout';
-
-export function CashierPage() {
-  const [tab, setTab] = useState<Tab>('tables');
-  const tables = useLoad(() => api<TableSummaryView[]>('/api/tables'));
-  const [sessionId, setSessionId] = useState<number | null>(null);
-  const bill = useLoad(
-    () => (sessionId ? api<BillView>(`/api/sessions/${sessionId}/bill`) : Promise.resolve(null)),
-    [sessionId],
-  );
-  const [rt, rb] = [tables.reload, bill.reload];
-  const refresh = useCallback(() => {
-    void rt();
-    void rb();
-  }, [rt, rb]);
-  const connected = useLive(refresh);
-  const openTables = tables.data?.filter((t) => t.sessionId) ?? [];
-
+/** Open tables on the left, the chosen table's bill on the right (FR-40..45). */
+export function BillsBoard({
+  tables,
+  tablesError,
+  sessionId,
+  onSelect,
+  bill,
+  billError,
+  onChanged,
+}: {
+  tables: TableSummaryView[] | null;
+  tablesError: unknown;
+  sessionId: number | null;
+  onSelect: (sessionId: number | null) => void;
+  bill: BillView | null;
+  billError: unknown;
+  onChanged: () => void;
+}) {
   return (
-    <StaffLayout title="Cashier" icon={<IconWallet size={24} />} lead={['open tables and', 'bills']}>
-      <OfflineBanner connected={connected} />
-      <Tabs
-        active={tab}
-        onChange={setTab}
-        tabs={[
-          { key: 'tables', label: 'Tables', count: openTables.filter((t) => t.billRequested).length },
-          { key: 'cash', label: 'Cash closing' },
-          { key: 'soldout', label: 'Sold out' },
-        ]}
-      />
-      {tab === 'tables' && (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_460px]">
-          <div className="space-y-4 print:hidden">
-            <ErrorText error={tables.error} />
-            {tables.data && <FloorStats tables={tables.data} />}
-            <TableGrid tables={tables.data ?? []} selected={sessionId} onSelect={setSessionId} />
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_460px]">
+      <div className="space-y-4 print:hidden">
+        <ErrorText error={tablesError} />
+        {tables && <FloorStats tables={tables} />}
+        <TableGrid tables={tables ?? []} selected={sessionId} onSelect={onSelect} />
+      </div>
+      <div>
+        {sessionId && bill ? (
+          <BillDetail bill={bill} onChanged={onChanged} onClose={() => onSelect(null)} />
+        ) : (
+          <div className="grid min-h-64 place-items-center rounded-[28px] border-[1.5px] border-dashed border-black/15 p-8 text-center text-muted print:hidden">
+            <div>
+              <IconReceipt size={28} className="mx-auto mb-3" />
+              Choose an open table to see its bill.
+            </div>
           </div>
-          <div>
-            {sessionId && bill.data ? (
-              <BillDetail bill={bill.data} onChanged={refresh} onClose={() => setSessionId(null)} />
-            ) : (
-              <div className="grid min-h-64 place-items-center rounded-[28px] border-[1.5px] border-dashed border-black/15 p-8 text-center text-muted print:hidden">
-                <div>
-                  <IconReceipt size={28} className="mx-auto mb-3" />
-                  Choose an open table to see its bill.
-                </div>
-              </div>
-            )}
-            {sessionId && <ErrorText error={bill.error} />}
-          </div>
-        </div>
-      )}
-      {tab === 'cash' && <CashClosing />}
-      {tab === 'soldout' && <SoldOut />}
-    </StaffLayout>
+        )}
+        {sessionId && <ErrorText error={billError} />}
+      </div>
+    </div>
   );
 }
 
@@ -288,7 +269,7 @@ function BillDetail({
           ))}
           <div className="flex items-baseline justify-between pt-2">
             <span className="text-lg">Total</span>
-            <span data-testid="cashier-total" className="board-display num text-4xl">
+            <span data-testid="counter-total" className="board-display num text-4xl">
               {pkr(bill.total)}
             </span>
           </div>
@@ -528,7 +509,7 @@ function Receipt({ bill }: { bill: BillView }) {
   );
 }
 
-function CashClosing() {
+export function CashClosing() {
   const summary = useLoad(() => api<CashSummaryView>('/api/cash-closing'));
   useLive(() => void summary.reload());
   const [counted, setCounted] = useState('');

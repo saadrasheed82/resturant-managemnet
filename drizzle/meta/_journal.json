@@ -15,6 +15,13 @@
       "when": 1797098347958,
       "tag": "0001_backups",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797243430237,
+      "tag": "0002_counter_role",
+      "breakpoints": true
     }
   ]
 }

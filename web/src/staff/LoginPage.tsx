@@ -4,19 +4,17 @@ import { api, ApiError } from '../lib/api';
 import { useAuth } from './auth';
 import { HOME_BY_ROLE, type LoginOptions, type Me } from '../../../shared/auth';
 import type { Role } from '../../../shared/enums';
-import { IconArrow, IconChit, IconCloche, IconDashboard, IconSparkle, IconWallet } from '../icons';
+import { IconArrow, IconChit, IconCloche, IconDashboard, IconSparkle } from '../icons';
 
 const ROLE_ICON: Record<Role, typeof IconChit> = {
   ADMIN: IconDashboard,
-  CASHIER: IconWallet,
-  WAITER: IconCloche,
+  COUNTER: IconCloche,
   STATION: IconChit,
 };
 
 const ROLE_LABEL: Record<Role, string> = {
   ADMIN: 'Admin',
-  CASHIER: 'Cashier',
-  WAITER: 'Waiter',
+  COUNTER: 'Counter',
   STATION: 'Station',
 };
 
@@ -85,7 +83,7 @@ export function LoginPage() {
           </h1>
           <p className="mt-6 max-w-sm text-muted">
             <span className="font-medium text-ink">{options?.restaurantName ?? 'Restaurant'}</span> · staff
-            sign-in for waiters, stations, cashier and admin.
+            sign-in for the counter, stations and admin.
           </p>
         </div>
 

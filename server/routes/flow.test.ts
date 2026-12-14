@@ -1,5 +1,5 @@
 // The core slice through the API: scan → order → confirm → station → served → paid (M2),
-// plus customer extras (M3) and cashier rules (M4).
+// plus customer extras (M3) and counter rules (M4).
 import { describe, it, expect, afterEach } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { testApp } from '../test/helpers.js';
@@ -126,19 +126,19 @@ describe('placing orders (FR-4, FR-5, A-5)', () => {
   });
 });
 
-describe('waiter confirm / reject (FR-20, A-5)', () => {
+describe('counter confirm / reject (FR-20, A-5)', () => {
   it('confirming sends items to stations, trusts the phone, and is logged', async () => {
     const { app, db } = await setup();
     const phone = await Phone.join(app, await tableToken(db));
-    const waiter = await Staff.as(app, 'waiter');
+    const counter = await Staff.as(app, 'counter');
     const o = (await phone.order([{ sizeId: await size(db, 'Chicken Tikka'), qty: 1 }])).json();
 
-    const pending = (await waiter.get('/api/waiter/pending')).json();
+    const pending = (await counter.get('/api/counter/pending')).json();
     expect(pending).toHaveLength(1);
     expect(pending[0]).toMatchObject({ tableLabel: 'T1', total: 650 });
 
-    expect((await waiter.post(`/api/orders/${o.orderId}/confirm`)).statusCode).toBe(200);
-    const again = await waiter.post(`/api/orders/${o.orderId}/confirm`);
+    expect((await counter.post(`/api/orders/${o.orderId}/confirm`)).statusCode).toBe(200);
+    const again = await counter.post(`/api/orders/${o.orderId}/confirm`);
     expect(again.statusCode).toBe(409);
     expect(again.json().error.message).toMatch(/already confirmed/);
 
@@ -161,12 +161,12 @@ describe('waiter confirm / reject (FR-20, A-5)', () => {
   it('rejection needs a reason and is shown to the customer', async () => {
     const { app, db } = await setup();
     const phone = await Phone.join(app, await tableToken(db));
-    const waiter = await Staff.as(app, 'waiter');
+    const counter = await Staff.as(app, 'counter');
     const o = (await phone.order([{ sizeId: await size(db, 'Chicken Tikka'), qty: 1 }])).json();
-    expect((await waiter.post(`/api/orders/${o.orderId}/reject`, {})).statusCode).toBe(400);
-    expect((await waiter.post(`/api/orders/${o.orderId}/reject`, { reason: 'Prank order' })).statusCode).toBe(
-      200,
-    );
+    expect((await counter.post(`/api/orders/${o.orderId}/reject`, {})).statusCode).toBe(400);
+    expect(
+      (await counter.post(`/api/orders/${o.orderId}/reject`, { reason: 'Prank order' })).statusCode,
+    ).toBe(200);
     const s = await phone.session();
     expect(s.orders[0]).toMatchObject({ status: 'REJECTED', rejectReason: 'Prank order' });
     expect(s.bill.total).toBe(0);
@@ -187,17 +187,17 @@ describe('customer cancel (FR-7)', () => {
     const { app, db } = await setup();
     const phone = await Phone.join(app, await tableToken(db));
     const other = await Phone.join(app, await tableToken(db));
-    const waiter = await Staff.as(app, 'waiter');
+    const counter = await Staff.as(app, 'counter');
     const a = (await phone.order([{ sizeId: await size(db, 'Plain Naan'), qty: 1 }])).json();
     expect((await other.req('POST', `/api/public/orders/${a.orderId}/cancel`)).statusCode).toBe(403);
     expect((await phone.req('POST', `/api/public/orders/${a.orderId}/cancel`)).statusCode).toBe(200);
 
     const b = (await phone.order([{ sizeId: await size(db, 'Plain Naan'), qty: 1 }])).json();
-    await waiter.post(`/api/orders/${b.orderId}/confirm`);
+    await counter.post(`/api/orders/${b.orderId}/confirm`);
     const late = await phone.req('POST', `/api/public/orders/${b.orderId}/cancel`);
     expect(late.statusCode).toBe(409);
-    // The waiter no longer sees the cancelled order.
-    expect((await waiter.get('/api/waiter/pending')).json()).toHaveLength(0);
+    // The counter no longer sees the cancelled order.
+    expect((await counter.get('/api/counter/pending')).json()).toHaveLength(0);
   });
 });
 
@@ -205,7 +205,7 @@ describe('stations (FR-30, FR-31) and serving (FR-21)', () => {
   it('each station sees only its own items and moves them forward one step at a time', async () => {
     const { app, db } = await setup();
     const phone = await Phone.join(app, await tableToken(db));
-    const waiter = await Staff.as(app, 'waiter');
+    const counter = await Staff.as(app, 'counter');
     const o = (
       await phone.order([
         { sizeId: await size(db, 'Chicken Tikka'), qty: 1 },
@@ -216,7 +216,7 @@ describe('stations (FR-30, FR-31) and serving (FR-21)', () => {
     const pizza = await Staff.as(app, 'pizza');
     // Nothing reaches stations before confirmation.
     expect((await grill.get('/api/station/items')).json().items).toHaveLength(0);
-    await waiter.post(`/api/orders/${o.orderId}/confirm`);
+    await counter.post(`/api/orders/${o.orderId}/confirm`);
 
     const g = (await grill.get('/api/station/items')).json();
     expect(g.station.name).toBe('Grill / BBQ');
@@ -232,14 +232,14 @@ describe('stations (FR-30, FR-31) and serving (FR-21)', () => {
     expect((await grill.post(`/api/items/${tikka}/status`, { status: 'PREPARING' })).statusCode).toBe(409);
     expect((await grill.post(`/api/items/${tikka}/status`, { status: 'READY' })).statusCode).toBe(200);
     expect((await grill.get('/api/station/items')).json().items).toHaveLength(0);
-    expect((await waiter.post(`/api/items/${tikka}/status`, { status: 'READY' })).statusCode).toBe(403);
+    expect((await counter.post(`/api/items/${tikka}/status`, { status: 'READY' })).statusCode).toBe(403);
 
-    const ready = (await waiter.get('/api/waiter/ready')).json();
+    const ready = (await counter.get('/api/counter/ready')).json();
     expect(ready).toHaveLength(1);
     expect(ready[0]).toMatchObject({ tableLabel: 'T1', name: 'Chicken Tikka', stationName: 'Grill / BBQ' });
-    expect((await waiter.post(`/api/items/${marg}/served`)).statusCode).toBe(409); // not ready yet
-    expect((await waiter.post(`/api/items/${tikka}/served`)).statusCode).toBe(200);
-    expect((await waiter.get('/api/waiter/ready')).json()).toHaveLength(0);
+    expect((await counter.post(`/api/items/${marg}/served`)).statusCode).toBe(409); // not ready yet
+    expect((await counter.post(`/api/items/${tikka}/served`)).statusCode).toBe(200);
+    expect((await counter.get('/api/counter/ready')).json()).toHaveLength(0);
     const s = await phone.session();
     expect(s.orders[0].items.map((i: { status: string }) => i.status)).toEqual(['SERVED', 'NEW']);
   });
@@ -249,16 +249,16 @@ describe('calls (FR-9, FR-22)', () => {
   it('one open call per type per table; handled clears it for everyone', async () => {
     const { app, db } = await setup();
     const phone = await Phone.join(app, await tableToken(db));
-    const waiter = await Staff.as(app, 'waiter');
+    const counter = await Staff.as(app, 'counter');
     // Bill cannot be requested before ordering.
     expect((await phone.req('POST', '/api/public/calls', { type: 'BILL' })).statusCode).toBe(409);
     await phone.req('POST', '/api/public/calls', { type: 'WAITER' });
     await phone.req('POST', '/api/public/calls', { type: 'WAITER' });
-    let calls = (await waiter.get('/api/calls')).json();
+    let calls = (await counter.get('/api/calls')).json();
     expect(calls).toHaveLength(1);
     expect(calls[0]).toMatchObject({ tableLabel: 'T1', type: 'WAITER' });
-    await waiter.post(`/api/calls/${calls[0].id}/done`);
-    calls = (await waiter.get('/api/calls')).json();
+    await counter.post(`/api/calls/${calls[0].id}/done`);
+    calls = (await counter.get('/api/calls')).json();
     expect(calls).toHaveLength(0);
   });
 });
@@ -268,72 +268,73 @@ async function servedTable(
   db: Awaited<ReturnType<typeof setup>>['db'],
 ) {
   const phone = await Phone.join(app, await tableToken(db));
-  const waiter = await Staff.as(app, 'waiter');
+  const counter = await Staff.as(app, 'counter');
   const o = (
     await phone.order([
       { sizeId: await size(db, 'Chicken Karahi', 'Full'), qty: 1 },
       { sizeId: await size(db, 'Plain Naan'), qty: 4 },
     ])
   ).json();
-  await waiter.post(`/api/orders/${o.orderId}/confirm`);
-  return { phone, waiter, sessionId: (await db.select().from(tableSessions))[0]!.id };
+  await counter.post(`/api/orders/${o.orderId}/confirm`);
+  return { phone, counter, sessionId: (await db.select().from(tableSessions))[0]!.id };
 }
 
-describe('cashier (FR-40..45)', () => {
-  it('open tables show running totals; a waiter cannot take payment', async () => {
+describe('counter (FR-40..45)', () => {
+  it('open tables show running totals; the counter sees the bill; a station cannot take payment', async () => {
     const { app, db } = await setup();
-    const { sessionId, waiter } = await servedTable(app, db);
-    const cashier = await Staff.as(app, 'cashier');
-    const tables = (await cashier.get('/api/tables')).json();
+    const { sessionId, counter } = await servedTable(app, db);
+    const tables = (await counter.get('/api/tables')).json();
     expect(tables).toHaveLength(10);
     expect(tables[0]).toMatchObject({ label: 'T1', sessionId, total: 3240, unservedCount: 2 });
     expect(tables[1]).toMatchObject({ label: 'T2', sessionId: null });
+    expect((await counter.get(`/api/sessions/${sessionId}/bill`)).statusCode).toBe(200);
 
-    const w = await waiter.post(`/api/sessions/${sessionId}/pay`, { method: 'CASH' });
-    expect(w.statusCode).toBe(403);
-    expect((await waiter.get(`/api/sessions/${sessionId}/bill`)).statusCode).toBe(403);
+    const grill = await Staff.as(app, 'grill');
+    const g = await grill.post(`/api/sessions/${sessionId}/pay`, { method: 'CASH' });
+    expect(g.statusCode).toBe(403);
+    expect((await grill.get(`/api/sessions/${sessionId}/bill`)).statusCode).toBe(403);
   });
 
   it('cancel and discounts need a reason, are logged, and the bill matches the customer view', async () => {
     const { app, db } = await setup();
     const { sessionId, phone } = await servedTable(app, db);
-    const cashier = await Staff.as(app, 'cashier');
-    let bill = (await cashier.get(`/api/sessions/${sessionId}/bill`)).json();
+    const counter = await Staff.as(app, 'counter');
+    let bill = (await counter.get(`/api/sessions/${sessionId}/bill`)).json();
     const naan = bill.lines.find((l: { name: string }) => l.name === 'Plain Naan');
     const karahi = bill.lines.find((l: { name: string }) => l.name === 'Chicken Karahi');
 
-    expect((await cashier.post(`/api/items/${naan.id}/cancel`, {})).statusCode).toBe(400);
-    expect((await cashier.post(`/api/items/${naan.id}/cancel`, { reason: 'Burnt' })).statusCode).toBe(200);
-    expect((await cashier.post(`/api/items/${naan.id}/cancel`, { reason: 'Burnt' })).statusCode).toBe(409);
+    expect((await counter.post(`/api/items/${naan.id}/cancel`, {})).statusCode).toBe(400);
+    expect((await counter.post(`/api/items/${naan.id}/cancel`, { reason: 'Burnt' })).statusCode).toBe(200);
+    expect((await counter.post(`/api/items/${naan.id}/cancel`, { reason: 'Burnt' })).statusCode).toBe(409);
 
-    const noReason = await cashier.post(`/api/sessions/${sessionId}/discounts`, {
+    const noReason = await counter.post(`/api/sessions/${sessionId}/discounts`, {
       kind: 'PERCENT',
       value: 10,
     });
     expect(noReason.statusCode).toBe(400);
-    const bad = await cashier.post(`/api/sessions/${sessionId}/discounts`, {
+    const bad = await counter.post(`/api/sessions/${sessionId}/discounts`, {
       kind: 'PERCENT',
       value: 150,
       reason: 'x y',
     });
     expect(bad.statusCode).toBe(400);
-    await cashier.post(`/api/sessions/${sessionId}/discounts`, {
+    await counter.post(`/api/sessions/${sessionId}/discounts`, {
       orderItemId: karahi.id,
       kind: 'AMOUNT',
       value: 200,
       reason: 'Late food',
     });
-    await cashier.post(`/api/sessions/${sessionId}/discounts`, {
+    await counter.post(`/api/sessions/${sessionId}/discounts`, {
       kind: 'PERCENT',
       value: 10,
       reason: 'Regular guest',
     });
 
-    bill = (await cashier.get(`/api/sessions/${sessionId}/bill`)).json();
+    bill = (await counter.get(`/api/sessions/${sessionId}/bill`)).json();
     // 3000 karahi − 200 = 2800; naan cancelled; 10% of 2800 = 280 → 2520
     expect(bill).toMatchObject({ subtotal: 3000, discountTotal: 480, total: 2520 });
     const customer = await phone.session();
-    // Same lines, discounts and totals as the cashier's bill; only who gave a discount is hidden (FR-10).
+    // Same lines, discounts and totals as the counter's bill; only who gave a discount is hidden (FR-10).
     const staffBlind = (b: typeof bill) => ({
       ...b,
       discounts: b.discounts.map((d: Record<string, unknown>) => ({ ...d, staffName: '' })),
@@ -349,29 +350,29 @@ describe('cashier (FR-40..45)', () => {
   it('warns about unserved items, then marking Paid closes the visit and kills the phone key', async () => {
     const { app, db } = await setup();
     const { sessionId, phone } = await servedTable(app, db);
-    const cashier = await Staff.as(app, 'cashier');
+    const counter = await Staff.as(app, 'counter');
 
     // A second phone with an unconfirmed order blocks payment.
     const other = await Phone.join(app, await tableToken(db));
     const pend = (await other.order([{ sizeId: await size(db, 'Sweet Lassi'), qty: 1 }])).json();
-    const blocked = await cashier.post(`/api/sessions/${sessionId}/pay`, {
+    const blocked = await counter.post(`/api/sessions/${sessionId}/pay`, {
       method: 'CASH',
       confirmUnserved: true,
     });
     expect(blocked.json().error.code).toBe('PENDING_ORDERS');
-    await cashier.post(`/api/orders/${pend.orderId}/reject`, { reason: 'Duplicate' });
+    await counter.post(`/api/orders/${pend.orderId}/reject`, { reason: 'Duplicate' });
 
-    const warn = await cashier.post(`/api/sessions/${sessionId}/pay`, { method: 'CASH' });
+    const warn = await counter.post(`/api/sessions/${sessionId}/pay`, { method: 'CASH' });
     expect(warn.statusCode).toBe(409);
     expect(warn.json().error.code).toBe('UNSERVED_ITEMS');
 
-    const paid = await cashier.post(`/api/sessions/${sessionId}/pay`, {
+    const paid = await counter.post(`/api/sessions/${sessionId}/pay`, {
       method: 'CASH',
       confirmUnserved: true,
     });
     expect(paid.statusCode).toBe(200);
     expect(paid.json()).toMatchObject({ billNo: 1, total: 3240 });
-    expect((await cashier.post(`/api/sessions/${sessionId}/pay`, { method: 'CASH' })).statusCode).toBe(409);
+    expect((await counter.post(`/api/sessions/${sessionId}/pay`, { method: 'CASH' })).statusCode).toBe(409);
 
     // FR-12: the old phone cannot order any more, but can still see the bill and give feedback.
     const late = await phone.order([{ sizeId: await size(db, 'Sweet Lassi'), qty: 1 }]);
@@ -395,7 +396,7 @@ describe('cashier (FR-40..45)', () => {
     // The table is free; scanning again starts a new visit.
     const fresh = await Phone.join(app, await tableToken(db));
     expect((await fresh.session()).session).toBeNull();
-    expect((await cashier.get('/api/tables')).json()[0].sessionId).toBeNull();
+    expect((await counter.get('/api/tables')).json()[0].sessionId).toBeNull();
 
     // Payment audit row.
     expect(await db.select().from(auditLog).where(eq(auditLog.action, 'payment.record'))).toHaveLength(1);
@@ -411,47 +412,47 @@ describe('cashier (FR-40..45)', () => {
     const { app, db } = await setup();
     const { sessionId } = await servedTable(app, db);
     await db.update(itemSizes).set({ price: 9999 });
-    const cashier = await Staff.as(app, 'cashier');
-    expect((await cashier.get(`/api/sessions/${sessionId}/bill`)).json().total).toBe(3240);
+    const counter = await Staff.as(app, 'counter');
+    expect((await counter.get(`/api/sessions/${sessionId}/bill`)).json().total).toBe(3240);
   });
 
   it('cash closing compares counted with expected cash (FR-44)', async () => {
     const { app, db } = await setup();
     const { sessionId } = await servedTable(app, db);
-    const cashier = await Staff.as(app, 'cashier');
-    await cashier.post(`/api/sessions/${sessionId}/pay`, { method: 'CASH', confirmUnserved: true });
-    const summary = (await cashier.get('/api/cash-closing')).json();
+    const counter = await Staff.as(app, 'counter');
+    await counter.post(`/api/sessions/${sessionId}/pay`, { method: 'CASH', confirmUnserved: true });
+    const summary = (await counter.get('/api/cash-closing')).json();
     expect(summary).toMatchObject({ billCount: 1, expectedCash: 3240, cardTotal: 0, closing: null });
-    const res = await cashier.post('/api/cash-closing', { countedCash: 3200, note: 'Short 40' });
+    const res = await counter.post('/api/cash-closing', { countedCash: 3200, note: 'Short 40' });
     expect(res.json().closing).toMatchObject({ countedCash: 3200, expectedCash: 3240, difference: -40 });
-    expect((await cashier.post('/api/cash-closing', { countedCash: 1 })).statusCode).toBe(409);
+    expect((await counter.post('/api/cash-closing', { countedCash: 1 })).statusCode).toBe(409);
     expect(await db.select().from(auditLog).where(eq(auditLog.action, 'cash.closing'))).toHaveLength(1);
   });
 
-  it('cashier can mark an item sold out; the menu reflects it (FR-51)', async () => {
+  it('counter can mark an item sold out; the menu reflects it (FR-51)', async () => {
     const { app, db } = await setup();
-    const cashier = await Staff.as(app, 'cashier');
+    const counter = await Staff.as(app, 'counter');
     const id = (await db.select().from(menuItems).where(eq(menuItems.name, 'Kheer')))[0]!.id;
-    expect((await cashier.post(`/api/menu-items/${id}/sold-out`, { soldOut: true })).statusCode).toBe(200);
+    expect((await counter.post(`/api/menu-items/${id}/sold-out`, { soldOut: true })).statusCode).toBe(200);
     const menu = (await app.inject({ method: 'GET', url: '/api/public/menu' })).json();
     expect(menu.items.find((i: { name: string }) => i.name === 'Kheer').soldOut).toBe(true);
-    const waiter = await Staff.as(app, 'waiter');
-    expect((await waiter.post(`/api/menu-items/${id}/sold-out`, { soldOut: false })).statusCode).toBe(403);
+    const grill = await Staff.as(app, 'grill');
+    expect((await grill.post(`/api/menu-items/${id}/sold-out`, { soldOut: false })).statusCode).toBe(403);
   });
 });
 
-describe('waiter orders for a table (FR-23)', () => {
+describe('counter orders for a table (FR-23)', () => {
   it('is confirmed at once, logged, and idempotent', async () => {
     const { app, db } = await setup();
-    const waiter = await Staff.as(app, 'waiter');
+    const counter = await Staff.as(app, 'counter');
     const key = idem();
     const body = {
       tableId: 3,
       idempotencyKey: key,
       items: [{ sizeId: await size(db, 'Seekh Kabab', '8 pcs'), qty: 1 }],
     };
-    const a = await waiter.post('/api/staff-orders', body);
-    const b = await waiter.post('/api/staff-orders', body);
+    const a = await counter.post('/api/staff-orders', body);
+    const b = await counter.post('/api/staff-orders', body);
     expect(a.statusCode).toBe(201);
     expect(a.json().status).toBe('CONFIRMED');
     expect(b.json().orderId).toBe(a.json().orderId);
@@ -464,7 +465,7 @@ describe('waiter orders for a table (FR-23)', () => {
     expect(log).toHaveLength(1);
     expect(log[0]!.details).toMatchObject({ tableId: 3, total: 1350 });
     expect(
-      (await waiter.post('/api/staff-orders', { ...body, tableId: 999, idempotencyKey: idem() })).statusCode,
+      (await counter.post('/api/staff-orders', { ...body, tableId: 999, idempotencyKey: idem() })).statusCode,
     ).toBe(404);
   });
 });

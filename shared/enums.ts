@@ -1,4 +1,5 @@
-export const ROLES = ['WAITER', 'CASHIER', 'STATION', 'ADMIN'] as const;
+/** COUNTER does both front-of-house jobs: confirms orders, serves, takes payment (D-16). */
+export const ROLES = ['COUNTER', 'STATION', 'ADMIN'] as const;
 export type Role = (typeof ROLES)[number];
 
 /** Item lifecycle; see the state diagram in docs/DESIGN.md. */

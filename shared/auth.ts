@@ -20,8 +20,7 @@ export type LoginOptions = {
 
 /** Where each role lands after logging in. */
 export const HOME_BY_ROLE: Record<Role, string> = {
-  WAITER: '/waiter',
+  COUNTER: '/counter',
   STATION: '/station',
-  CASHIER: '/cashier',
   ADMIN: '/admin',
 };

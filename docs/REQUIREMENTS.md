@@ -8,11 +8,10 @@ A web app for running a **dine-in** restaurant. Customers order from their own p
 
 | Role | Login | Purpose |
 |---|---|---|
-| Customer | No — identified by the table QR token | Browse menu, order, track status, call waiter, request bill, give feedback |
-| Waiter | Yes | Confirm first orders, serve ready items, answer table calls, order for a customer |
+| Customer | No — identified by the table QR token | Browse menu, order, track status, call staff, request bill, give feedback |
+| Counter | Yes | One front-of-house role (D-16, 2026-12-14): confirm orders so they go to the stations, serve ready items, answer table calls, order for a customer, bills, payments, cancellations/discounts, daily cash closing |
 | Station staff | Yes, tied to one station | Prepare their station's items |
-| Cashier | Yes | Bills, payments, cancellations/discounts, daily cash closing |
-| Admin | Yes | Menu, stations, tables, QR codes, staff, reports, audit log; can do everything a cashier can |
+| Admin | Yes | Menu, stations, tables, QR codes, staff, reports, audit log; can do everything the counter can |
 
 ## Out of scope (v1)
 
@@ -29,13 +28,13 @@ A web app for running a **dine-in** restaurant. Customers order from their own p
 - **A-2** Each table has one permanent QR code with a random token (at least 128 bits). The admin can regenerate it, which makes the old printed code stop working.
 - **A-3** A **table session** opens when the first order is placed and closes when the bill is marked Paid. Every phone that scans the code during an open session joins the same session and the same bill.
 - **A-4** The phone gets a session key when it joins. After the session closes that key is dead, so it can never order again. Scanning the code again starts or joins the *current* session.
-- **A-5** *Abuse guard (confirmed by user):* the first order from **every phone** in a session needs waiter or cashier confirmation, not only the first order of the session. After that, the phone's orders go straight to the stations.
+- **A-5** *Abuse guard (confirmed by user):* the first order from **every phone** in a session needs confirmation at the counter, not only the first order of the session. After that, the phone's orders go straight to the stations.
 - **A-6** Prices are whole rupees (no paisa). Percentage discounts are rounded to the nearest rupee on the server.
 - **A-7** No tax and no service charge (confirmed by user). Bill total = items − discounts.
-- **A-8** Payments are taken in person. The cashier records the method (**cash** or **card at the counter**) so the cash closing can count cash separately.
+- **A-8** Payments are taken in person. The counter records the method (**cash** or **card at the counter**) so the cash closing can count cash separately.
 - **A-9** A "business day" ends at a time the admin sets (default 04:00), because restaurants often stay open past midnight.
 - **A-10** An item counts as "delayed" when it is not Ready within a set number of minutes. Each station has its own limit (default 15).
-- **A-11** All waiters see all tables in v1. Tables are not assigned to particular waiters.
+- **A-11** Every counter login sees all tables. Tables are not assigned to particular staff.
 - **A-12** The app is in English only in v1.
 - **A-15** Small scale (confirmed by user): about 15 tables and 10 staff screens.
 - **A-16** Items can have **sizes, each with its own price** (confirmed by user). Paid extras (such as extra cheese) are left out of v1.
@@ -55,42 +54,42 @@ A web app for running a **dine-in** restaurant. Customers order from their own p
 | FR-6 | Order status view: each item shows Waiting confirmation / Confirmed / Preparing / Ready / Served / Cancelled | Must | Status changes made by staff appear on the phone within 5 s |
 | FR-7 | Customer can cancel their own order only while it is still awaiting confirmation | Must | Cancel button gone after confirmation; server rejects late cancel attempts |
 | FR-8 | Customer can order more during an open session | Must | Later orders from already-confirmed phones go straight to stations (see A-5) |
-| FR-9 | "Call waiter" and "Request bill" buttons | Must | Waiter screen (and cashier, for bill) shows the call within 5 s; repeated taps don't flood (one open call per type per table) |
-| FR-10 | Bill view: all lines with price at ordering time, discounts, total | Must | Matches the cashier's bill exactly |
+| FR-9 | "Call staff" and "Request bill" buttons | Must | Counter screen shows the call within 5 s; repeated taps don't flood (one open call per type per table) |
+| FR-10 | Bill view: all lines with price at ordering time, discounts, total | Must | Matches the counter's bill exactly |
 | FR-11 | After the bill is Paid, the phone shows a private feedback form **and** the Google review link to every customer, without filtering by rating and with no reward | Must | Link and form shown regardless of the rating chosen; Google link set by admin |
 | FR-12 | A closed session's phone cannot order | Must | Ordering with an old session key is refused by the server |
 
-### Waiter
+### Counter: orders (was Waiter until D-16)
 | ID | Requirement | Priority | Acceptance criteria |
 |---|---|---|---|
 | FR-20 | List of orders waiting for confirmation, oldest first; confirm or reject (with reason) | Must | Confirmed order splits to stations; rejection is shown to the customer; both logged with who and when |
 | FR-21 | List of Ready items by table; mark Served | Must | Item disappears from list and shows Served to the customer |
-| FR-22 | Table calls (waiter / bill); mark handled | Must | Call cleared for all waiters once one handles it |
-| FR-23 | Place an order for a table on a customer's behalf | Must | Order is confirmed at once (staff placed it) and logged with the waiter's name |
+| FR-22 | Table calls (waiter / bill); mark handled | Must | Call cleared on every counter screen once one handles it |
+| FR-23 | Place an order for a table on a customer's behalf | Must | Order is confirmed at once (staff placed it) and logged with the staff member's name |
 
 ### Station
 | ID | Requirement | Priority | Acceptance criteria |
 |---|---|---|---|
 | FR-30 | Station screen shows only that station's items, oldest first | Must | Items for other stations never appear |
-| FR-31 | Mark items Preparing, then Ready | Must | Status can only move forward in order; change visible to waiter and customer within 5 s |
+| FR-31 | Mark items Preparing, then Ready | Must | Status can only move forward in order; change visible to the counter and customer within 5 s |
 | FR-32 | Delayed items highlighted (A-10) | Must | Item past its limit is visibly marked |
 | FR-33 | Sound on new items | Must | Plays a sound when new items arrive. Browsers need one tap to allow sound, so the screen opens with an "Start" button |
 
-### Cashier
+### Counter: bills (was Cashier until D-16)
 | ID | Requirement | Priority | Acceptance criteria |
 |---|---|---|---|
 | FR-40 | List of open tables with running bill totals | Must | Totals match the sum of non-cancelled lines − discounts |
-| FR-41 | Cancel a confirmed item, or apply a discount (amount or %) to a line or to the bill; a reason is required | Must | No reason → refused; logged with who, when, reason; allowed for cashier and admin only |
-| FR-42 | Mark bill Paid with method (cash/card); this closes the table session | Must | Only cashier or admin; waiter attempt refused by server; session closes and table becomes free |
+| FR-41 | Cancel a confirmed item, or apply a discount (amount or %) to a line or to the bill; a reason is required | Must | No reason → refused; logged with who, when, reason; allowed for counter and admin only |
+| FR-42 | Mark bill Paid with method (cash/card); this closes the table session | Must | Only counter or admin; a station attempt is refused by the server; session closes and table becomes free |
 | FR-43 | Printable bill | Should | Browser print gives a clean receipt layout |
-| FR-44 | Daily cash closing: system shows expected cash for the business day, cashier enters counted cash, difference is saved | Must | Closing record stored with who, expected, counted, difference |
-| FR-45 | Cannot mark Paid while items are still unserved or unconfirmed without first cancelling them | Should | Warning shown; cashier must resolve or confirm |
+| FR-44 | Daily cash closing: system shows expected cash for the business day, counter enters counted cash, difference is saved | Must | Closing record stored with who, expected, counted, difference |
+| FR-45 | Cannot mark Paid while items are still unserved or unconfirmed without first cancelling them | Should | Warning shown; counter must resolve or confirm |
 
 ### Admin
 | ID | Requirement | Priority | Acceptance criteria |
 |---|---|---|---|
 | FR-50 | Manage categories and menu items (name, description, price, category, station, photo optional, active) | Must | Price change does not alter existing bill lines |
-| FR-51 | Sold-out toggle per item (also available to cashier) | Must | Takes effect for customers within 5 s |
+| FR-51 | Sold-out toggle per item (also available to the counter) | Must | Takes effect for customers within 5 s |
 | FR-52 | Manage stations (name, delay limit) | Must | |
 | FR-53 | Manage tables; generate, regenerate and print QR codes | Must | Printable sheet of QR codes with table names; regenerate kills the old code |
 | FR-54 | Manage staff: create, deactivate, reset password, assign role (and station for station staff) | Must | Deactivated staff are logged out and cannot log in |
@@ -103,7 +102,7 @@ A web app for running a **dine-in** restaurant. Customers order from their own p
 ### Staff access (all roles)
 | ID | Requirement | Priority | Acceptance criteria |
 |---|---|---|---|
-| FR-60 | Staff log in with username and password; each role sees only its own screens | Must | The server checks the role on every request, not just the menu; a waiter calling a cashier endpoint directly gets "forbidden" |
+| FR-60 | Staff log in with username and password; each role sees only its own screens | Must | The server checks the role on every request, not just the menu; a station calling a counter endpoint directly gets "forbidden" |
 
 ## Non-functional requirements
 

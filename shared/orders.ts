@@ -1,4 +1,4 @@
-// Order input shared by the customer cart, the waiter's order screen and the API.
+// Order input shared by the customer cart, the counter's order screen and the API.
 // Only ids, quantities and notes: prices never come from the client (FR-4).
 import { z } from 'zod';
 import { MAX_LINES, MAX_NOTE, MAX_QTY } from './limits.js';

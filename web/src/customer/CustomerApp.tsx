@@ -436,7 +436,7 @@ function CallButtons({
     setError('');
     try {
       await api('/api/public/calls', { body: { type }, deviceKey });
-      onDone(type === 'WAITER' ? 'A waiter is on the way' : 'The bill has been requested');
+      onDone(type === 'WAITER' ? 'Someone is on the way' : 'The bill has been requested');
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -456,7 +456,7 @@ function CallButtons({
           className={cls}
         >
           {waiting('WAITER') ? <IconCheck size={17} /> : <IconBell size={18} />}
-          {waiting('WAITER') ? 'Waiter called' : 'Call waiter'}
+          {waiting('WAITER') ? 'Staff called' : 'Call staff'}
         </button>
         <button
           disabled={busy !== null || waiting('BILL') || !state.session}
@@ -531,7 +531,7 @@ function CartView({
       cart.clear();
       onPlaced(
         r.status === 'PENDING'
-          ? 'Order sent. A waiter will confirm it shortly.'
+          ? 'Order sent. The counter will confirm it shortly.'
           : 'Order sent to the kitchen',
       );
     } catch (e) {
@@ -625,7 +625,7 @@ function CartView({
             </div>
             {!trusted && (
               <p className="mt-3 text-sm text-[var(--muted)]">
-                Your first order from this phone is checked by a waiter before it goes to the kitchen.
+                Your first order from this phone is checked by the counter before it goes to the kitchen.
               </p>
             )}
             <div className="mt-3">
@@ -646,7 +646,7 @@ function CartView({
 }
 
 const ORDER_HEADLINE: Record<CustomerOrderView['status'], string> = {
-  PENDING: 'Waiting for a waiter to confirm',
+  PENDING: 'Waiting for the counter to confirm',
   CONFIRMED: 'Confirmed',
   REJECTED: 'Not accepted',
   CANCELLED: 'Cancelled',
@@ -786,7 +786,7 @@ function OrdersView({
   );
 }
 
-/** The bill as a printed receipt (FR-10). Same lines and totals as the cashier's. */
+/** The bill as a printed receipt (FR-10). Same lines and totals as the counter's. */
 function Receipt({ bill, paidStamp = true }: { bill: BillView | null; paidStamp?: boolean }) {
   if (!bill || bill.lines.length === 0)
     return (

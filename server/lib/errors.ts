@@ -67,7 +67,7 @@ export function registerErrorHandler(app: FastifyInstance, spa = false): void {
 
   app.setNotFoundHandler((request, reply) => {
     if (spa && request.method === 'GET' && !request.url.startsWith('/api/')) {
-      // Client-side routes such as /t/<token> or /cashier load the single-page app.
+      // Client-side routes such as /t/<token> or /counter load the single-page app.
       return reply.sendFile('index.html');
     }
     return reply.status(404).send({ error: { code: 'NOT_FOUND', message: 'Not found' } });

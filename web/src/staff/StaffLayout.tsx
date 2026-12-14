@@ -1,17 +1,15 @@
 import type { ComponentType, ReactNode } from 'react';
 import { NavLink } from 'react-router';
 import { useAuth } from './auth';
-import { IconCloche, IconDashboard, IconLogout, IconSparkle, IconWallet } from '../icons';
+import { IconCloche, IconDashboard, IconLogout, IconSparkle } from '../icons';
 import type { Role } from '../../../shared/enums';
 
 type Screen = { to: string; label: string; Icon: ComponentType<{ size?: number }> };
 const ADMIN: Screen = { to: '/admin', label: 'Admin', Icon: IconDashboard };
-const CASHIER: Screen = { to: '/cashier', label: 'Cashier', Icon: IconWallet };
-const WAITER: Screen = { to: '/waiter', label: 'Waiter', Icon: IconCloche };
+const COUNTER: Screen = { to: '/counter', label: 'Counter', Icon: IconCloche };
 const SCREENS: Partial<Record<Role, Screen[]>> = {
-  ADMIN: [ADMIN, CASHIER, WAITER],
-  CASHIER: [CASHIER, WAITER],
-  WAITER: [WAITER],
+  ADMIN: [ADMIN, COUNTER],
+  COUNTER: [COUNTER],
 };
 
 /**

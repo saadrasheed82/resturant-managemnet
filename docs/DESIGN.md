@@ -27,16 +27,15 @@ flowchart LR
     C[Customer browser<br/>/t/:tableToken]
   end
   subgraph Staff devices
-    W[Waiter]:::s
+    W[Counter]:::s
     S[Station]:::s
-    K[Cashier]:::s
     A[Admin]:::s
   end
   C -- HTTPS JSON + device key --> API
-  W & S & K & A -- HTTPS JSON + session cookie --> API
+  W & S & A -- HTTPS JSON + session cookie --> API
   API[Fastify API<br/>validation, pricing, permissions, audit] --> DB[(PostgreSQL on Supabase via Drizzle)]
   API -- "changed" broadcast --> IO[Supabase Realtime channels]
-  IO -. push .-> C & W & S & K & A
+  IO -. push .-> C & W & S & A
 classDef s fill:#eef
 ```
 
@@ -45,7 +44,7 @@ classDef s fill:#eef
 **Folder layout (single repository):**
 ```
 server/   API routes, services (pricing, orders, billing), db schema, seed, live updates, vercel.ts entry
-web/      React app: customer/, waiter/, station/, cashier/, admin/, shared components
+web/      React app: customer/, staff/ (counter, station, login), admin/, shared components
 shared/   Zod schemas, enums, money helpers used by both
 tests/    end-to-end (Playwright)
 ```
@@ -74,7 +73,7 @@ erDiagram
 | Table | Key fields |
 |---|---|
 | settings (1 row) | restaurant_name, logo_url, accent_color, business_day_cutoff (default 04:00), google_review_url, demo_mode |
-| staff | id, name, username (unique), password_hash, role (WAITER/CASHIER/STATION/ADMIN), station_id (station staff only), active |
+| staff | id, name, username (unique), password_hash, role (COUNTER/STATION/ADMIN; Waiter and Cashier merged into Counter by D-16), station_id (station staff only), active |
 | staff_session | id = hash of cookie token, staff_id, expires_at |
 | station | id, name, delay_minutes (default 15), active |
 | category | id, name, sort_order, active |
@@ -98,14 +97,14 @@ erDiagram
 stateDiagram-v2
   [*] --> AWAITING: customer order (untrusted phone)
   [*] --> NEW: trusted phone or staff order
-  AWAITING --> NEW: waiter/cashier confirms
+  AWAITING --> NEW: counter confirms
   AWAITING --> CANCELLED: customer cancels / staff rejects
   NEW --> PREPARING: station
   PREPARING --> READY: station
-  READY --> SERVED: waiter
-  NEW --> CANCELLED: cashier/admin + reason
-  PREPARING --> CANCELLED: cashier/admin + reason
-  READY --> CANCELLED: cashier/admin + reason
+  READY --> SERVED: counter
+  NEW --> CANCELLED: counter/admin + reason
+  PREPARING --> CANCELLED: counter/admin + reason
+  READY --> CANCELLED: counter/admin + reason
 ```
 Statuses only move along these arrows. The server refuses any other move, including skipping a step.
 
@@ -138,18 +137,18 @@ All requests and responses are JSON, and every body is checked by a Zod schema. 
 | POST /api/public/orders `{idempotencyKey, items:[{sizeId, qty, note}]}` | Place order (server prices it) |
 | POST /api/public/orders/:id/cancel | Only while AWAITING and only its own device |
 | GET /api/public/session | My table's orders, item statuses, bill |
-| POST /api/public/calls `{type}` | Call waiter / request bill |
+| POST /api/public/calls `{type}` | Call staff (type WAITER) / request bill |
 | POST /api/public/feedback `{rating, comment}` | Only after the bill is paid, once |
 
 **Staff (httpOnly, SameSite=Strict session cookie)**
 | Area | Endpoints (role) |
 |---|---|
 | Auth | POST /api/auth/login, POST /api/auth/logout, GET /api/auth/me; GET /api/auth/options (restaurant name, demo mode, demo accounts); POST /api/auth/demo-login `{username}` (only when demo mode is on; 404 otherwise) |
-| Waiter | GET /api/waiter/pending, POST /api/orders/:id/confirm, POST /api/orders/:id/reject `{reason}`, GET /api/waiter/ready, POST /api/items/:id/served, GET/POST /api/calls(/:id/done), POST /api/staff-orders `{tableId, idempotencyKey, items}` (waiter, cashier, admin) |
+| Counter: orders | GET /api/counter/pending, POST /api/orders/:id/confirm, POST /api/orders/:id/reject `{reason}`, GET /api/counter/ready, POST /api/items/:id/served, GET/POST /api/calls(/:id/done), POST /api/staff-orders `{tableId, idempotencyKey, items}` (counter, admin) |
 | Station | GET /api/station/items (own station only), POST /api/items/:id/status `{PREPARING or READY}` |
-| Cashier | GET /api/cashier/tables, GET /api/sessions/:id/bill, POST /api/items/:id/cancel `{reason}`, POST /api/sessions/:id/discounts, POST /api/sessions/:id/pay `{method}`, GET/POST /api/cash-closing (cashier, admin) |
+| Counter: bills | GET /api/tables, GET /api/sessions/:id/bill, POST /api/items/:id/cancel `{reason}`, POST /api/sessions/:id/discounts, POST /api/sessions/:id/pay `{method}`, GET/POST /api/cash-closing (counter, admin) |
 | Admin | CRUD /api/admin/{categories, items, sizes, stations, tables, staff}; POST /api/admin/tables/:id/regenerate-qr; PATCH /api/admin/settings; GET /api/admin/reports/daily?date=; GET /api/admin/audit?filters; GET /api/admin/feedback; POST /api/admin/demo-reset (demo mode only) |
-| Sold-out | POST /api/items/:id/sold-out `{soldOut}` (cashier, admin) |
+| Sold-out | POST /api/items/:id/sold-out `{soldOut}` (counter, admin) |
 
 **Live channels:** `GET /api/live` returns the Supabase Realtime channel names a client may subscribe to: a phone (valid device key) gets its table's channel and the all channel, staff (valid session) get the staff channel and the all channel. Names are HMACs of SESSION_SECRET, so they cannot be guessed. The only event is `changed { scope }`, after which the client re-fetches. `GET /api/cron/backup` (Bearer CRON_SECRET) stores the daily backup.
 
@@ -157,10 +156,9 @@ All requests and responses are JSON, and every body is checked by a Zod schema. 
 
 | Role | Screens |
 |---|---|
-| Customer (mobile) | Menu (category tabs, item cards, size picker, sold-out badge) → Cart (qty, notes) → Order status (per-item badges, live) → Bill → Feedback + Google review link. Always-visible buttons: Call waiter, Request bill |
-| Waiter (phone/tablet) | Tabs: Confirm (pending orders) · Ready to serve · Table calls · New order for table. Badge counts on tabs |
+| Customer (mobile) | Menu (category tabs, item cards, size picker, sold-out badge) → Cart (qty, notes) → Order status (per-item badges, live) → Bill → Feedback + Google review link. Always-visible buttons: Call staff, Request bill |
+| Counter (`/counter`, tablet/desktop; D-16) | Tabs: Confirm (pending orders) · Ready to serve · Table calls · Tables & bills (open tables grid with totals, bill detail: cancel line, discount, mark Paid cash/card, print) · New order for table · Cash closing · Sold out. Badge counts on tabs |
 | Station (tablet/TV) | Big cards, oldest first, grouped by order/table; tap to Preparing → Ready; red border + timer when delayed; sound on new item; "Start" button to allow sound |
-| Cashier (desktop) | Open tables grid with totals · Bill detail (cancel line, discount, mark Paid cash/card, print) · Cash closing |
 | Admin (desktop) | Menu & sizes · Categories · Stations · Tables & QR print sheet · Staff · Settings & branding · Daily report · Audit log · Feedback · Demo reset |
 | Login | Username/password; in demo mode, one-click buttons for each role |
 
@@ -169,9 +167,8 @@ Main happy path (the demo script):
 sequenceDiagram
   actor Cu as Customer phone
   participant Sv as Server
-  actor Wa as Waiter
+  actor Wa as Counter
   actor St as Station
-  actor Ca as Cashier
   Cu->>Sv: scan QR, join, place order
   Sv-->>Wa: pending order
   Wa->>Sv: confirm (logged)
@@ -180,7 +177,7 @@ sequenceDiagram
   Sv-->>Wa: ready items
   Wa->>Sv: Served
   Cu->>Sv: request bill
-  Ca->>Sv: mark Paid (cash) (logged) → session closed
+  Wa->>Sv: mark Paid (cash) (logged) → session closed
   Sv-->>Cu: feedback form + Google review link
 ```
 
@@ -197,7 +194,7 @@ sequenceDiagram
 - **Concurrency:** a status change locks its row (`SELECT ... FOR NO KEY UPDATE`) inside its transaction, so two staff tapping at once cannot both succeed; the second waits and then sees the new status. Opening a visit locks the table row; bill numbers and cash closing use transaction advisory locks (D-14).
 - **Audit:** the audit row is written in the **same database transaction** as the action. If the action fails, no log is written, and an action never succeeds without its log.
 - **Errors:** customers see friendly messages (sold out, visit ended, connection lost — retrying). Staff see clear reasons. Unexpected errors are logged on the server, and only a generic message reaches the user.
-- **Concurrency:** confirm, pay and status changes check the current status inside a transaction. If two waiters tap Confirm at once, the second one gets "already confirmed".
+- **Concurrency:** confirm, pay and status changes check the current status inside a transaction. If two counter screens tap Confirm at once, the second one gets "already confirmed".
 
 ## Requirement → design map
 | Requirements | Where |
@@ -205,7 +202,7 @@ sequenceDiagram
 | FR-1, 12, A-2..A-5 | Table session and phone rules; device table |
 | FR-2..4, 59, NFR-1, 2 | Pricing service, item_size, order_item snapshots, money rules |
 | FR-5 | Duplicate-order protection |
-| FR-6, 9, 21, 22, 30–33, NFR-7 | Statuses, Supabase Realtime channels, station/waiter screens |
+| FR-6, 9, 21, 22, 30–33, NFR-7 | Statuses, Supabase Realtime channels, station/counter screens |
 | FR-7, 20, 41, 42, 56 | State machine, permissions, audit in transaction |
 | FR-40–45, 55 | payment, discount, cash_closing, business_date |
 | FR-50–58 | Admin endpoints and screens |
@@ -281,7 +278,7 @@ MY ORDERS = the rail                BILL = printed receipt            THANK YOU 
  │ 1 × Lassi   PREP. │               │ Discount 10% · late −165 │       VOID with one line of help.
  └───────────────────┘               │ TOTAL          Rs 1,485  │       Loading: a blank chit
  ┌ chit #13 ──────────┐              └/\/\/\/\/\/\/\/\/\/\/\/\/\┘       printing in.
- │ WAITING FOR WAITER │ (Cancel)
+ │ WAITING FOR COUNTER │ (Cancel)
  └────────────────────┘
 BOTTOM BAR: Menu · Cart (count) · My orders · Bill   (text + line icons, current tab underlined)
 ```

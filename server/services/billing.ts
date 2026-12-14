@@ -40,7 +40,7 @@ export async function getSession(db: Conn, sessionId: number, lock = false) {
   return s;
 }
 
-/** The bill for a visit, exactly as both the cashier and the customer see it (FR-10, FR-40). */
+/** The bill for a visit, exactly as both the counter and the customer see it (FR-10, FR-40). */
 export async function buildBill(db: Conn, sessionId: number): Promise<BillView> {
   const { session, tableLabel } = await getSession(db, sessionId);
   const orderIds = (
@@ -254,7 +254,7 @@ export async function payBill(
   });
 }
 
-/** Open tables with running totals for the cashier (FR-40). */
+/** Open tables with running totals for the counter (FR-40). */
 export async function openTables(db: Conn) {
   const tables = await db
     .select()

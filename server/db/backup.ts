@@ -58,6 +58,8 @@ export async function importData(db: Db, data: BackupFile): Promise<void> {
         sql`insert into ${id} select * from json_populate_recordset(null::${id}, ${JSON.stringify(rows)}::json)`,
       );
     }
+    // Backups from before D-16 still have the old Waiter and Cashier roles.
+    await tx.execute(sql`update staff set role = 'COUNTER' where role in ('WAITER', 'CASHIER')`);
     // New rows must continue after the restored ids.
     for (const table of IDENTITY_TABLES) {
       const name = getTableName(table);

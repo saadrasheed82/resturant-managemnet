@@ -1,4 +1,4 @@
-// Waiter, station and cashier endpoints (FR-20..23, 30..31, 40..45, 51).
+// Counter (orders + payment) and station endpoints (FR-20..23, 30..31, 40..45, 51).
 // Each route names the roles allowed; the guard runs before the handler.
 import type { FastifyInstance } from 'fastify';
 import { and, asc, eq, inArray } from 'drizzle-orm';
@@ -53,10 +53,10 @@ import type {
 } from '../../shared/views.js';
 import { customerMenu } from './public.js';
 
-const FLOOR = requireRole('WAITER', 'CASHIER', 'ADMIN');
-const MONEY = requireRole('CASHIER', 'ADMIN');
+const FLOOR = requireRole('COUNTER', 'ADMIN');
+const MONEY = requireRole('COUNTER', 'ADMIN');
 const STATION = requireRole('STATION');
-const ANY_STAFF = requireRole('WAITER', 'CASHIER', 'ADMIN', 'STATION');
+const ANY_STAFF = requireRole('COUNTER', 'ADMIN', 'STATION');
 
 export async function staffRoutes(app: FastifyInstance) {
   const { db } = app;
@@ -66,8 +66,8 @@ export async function staffRoutes(app: FastifyInstance) {
 
   app.get('/api/tables', { preHandler: FLOOR }, async (): Promise<TableSummaryView[]> => openTables(db));
 
-  // ---- Waiter -------------------------------------------------------------------------------
-  app.get('/api/waiter/pending', { preHandler: FLOOR }, async (): Promise<PendingOrderView[]> => {
+  // ---- Counter: orders -------------------------------------------------------------------------------
+  app.get('/api/counter/pending', { preHandler: FLOOR }, async (): Promise<PendingOrderView[]> => {
     const rows = await db
       .select({ order: orders, tableId: diningTables.id, tableLabel: diningTables.label })
       .from(orders)
@@ -113,7 +113,7 @@ export async function staffRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
-  app.get('/api/waiter/ready', { preHandler: FLOOR }, async (): Promise<ReadyItemView[]> => {
+  app.get('/api/counter/ready', { preHandler: FLOOR }, async (): Promise<ReadyItemView[]> => {
     const rows = await db
       .select({
         id: orderItems.id,
@@ -235,7 +235,7 @@ export async function staffRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
-  // ---- Cashier ------------------------------------------------------------------------------
+  // ---- Counter: bills ------------------------------------------------------------------------------
   app.get('/api/sessions/:id/bill', { preHandler: MONEY }, async (req) => buildBill(db, parseId(req)));
 
   app.post('/api/items/:id/cancel', { preHandler: MONEY }, async (req) => {
@@ -276,7 +276,7 @@ export async function staffRoutes(app: FastifyInstance) {
     return result;
   });
 
-  // Sold-out toggle, for cashier and admin (FR-51). Customers' menus refresh at once.
+  // Sold-out toggle, for counter and admin (FR-51). Customers' menus refresh at once.
   app.post('/api/menu-items/:id/sold-out', { preHandler: MONEY }, async (req) => {
     const id = parseId(req);
     const { soldOut } = SoldOutBody.parse(req.body);

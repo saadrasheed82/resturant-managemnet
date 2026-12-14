@@ -1,4 +1,4 @@
-// Admin home: one screen with sections. Admins can also open the Waiter and Cashier screens.
+// Admin home: one screen with sections. Admins can also open the Counter screen.
 import { useState } from 'react';
 import { api } from '../lib/api';
 import { useLoad } from '../lib/live';

@@ -1,7 +1,7 @@
 # Progress
 
 **Phase:** 8. Deployment on Vercel (site live at resturant-managemnet.vercel.app; API crash fixed, waiting for the fix to be pushed and redeployed). Customer screens restyle design still waiting for approval.
-**Next step:** Push the PGlite bundle fix so Vercel redeploys; then check the live site (login, order, live update, cron). Then, if the user approves the customer visual design in docs/DESIGN.md ("Customer screens: visual design"), build it, keeping e2e selectors working, then QA screenshots on phone width.
+**Next step:** Push (the PGlite bundle fix and the Counter role, D-16) so Vercel redeploys; the build runs migration 0002, which turns the live waiter/cashier accounts into Counter; then check the live site (login as `counter`, order, confirm, pay, live update, cron). Then, if the user approves the customer visual design in docs/DESIGN.md ("Customer screens: visual design"), build it, keeping e2e selectors working, then QA screenshots on phone width.
 **Blocked / waiting on user:** approval of the customer screens design; approval and hosting choice for deployment.
 
 ## Plan (milestones; each ends with something that runs)
@@ -54,6 +54,9 @@ Risks: (1) Native modules on Node 26 / Windows → choose pure-JS or prebuilt pa
 - [x] Tests on PGlite (85 unit/API + 8 e2e pass)
 - [x] Connected to Supabase (session pooler), demo data loaded, concurrency smoke test passed
 
+### Counter role (user request, 2026-12-14, D-16)
+- [x] Waiter + Cashier merged into one Counter role and screen; migration, old backups, redirects; tests and docs updated
+
 ### M7 Customer screens restyle (user request, 2026-12-12)
 - [ ] Visual design approved (concept: phone as order pad, chit, kitchen rail, receipt)
 - [ ] Build: tokens + fonts, header, menu, cart chit + tear-off, orders rail + stamps, bill receipt, thank-you, invalid/loading
@@ -64,6 +67,7 @@ Risks: (1) Native modules on Node 26 / Windows → choose pure-JS or prebuilt pa
 - Cosmetic: screens hide a size only when it is named "Regular"; a single-size item with another size name (e.g. "2 pcs") shows it. Fine for the demo menu.
 
 ## Session log
+- 2026-12-14: User asked for one Counter role instead of Waiter and Cashier: orders arrive at the counter, it confirms them and they go to the stations, and it takes payment (D-16). Roles are now COUNTER/STATION/ADMIN. New `/counter` screen with tabs Confirm, Ready to serve, Table calls, Tables & bills, New order, Cash closing, Sold out (built from the old waiter and cashier parts: `CounterOrders.tsx`, `CounterBills.tsx`, `CounterPage.tsx`). `/api/waiter/*` → `/api/counter/*`. Migration `0002_counter_role` converts existing accounts; restoring an older backup does the same (new test); `/waiter` and `/cashier` redirect. Demo account `counter` replaces `waiter` and `cashier`. Customer copy: "Call staff", "Waiting for the counter to confirm". REQUIREMENTS, DESIGN, DECISIONS, TEST_PLAN, README updated. 92 unit/API + 8 e2e pass; typecheck, lint, build clean. Not pushed yet.
 - 2026-12-13 (2): User asked for one-click login buttons. They already exist (FR-72, shown when DEMO_MODE=true) but were invisible on the live site because /api still crashed: the PGlite bundle fix was committed but not pushed. Login page now says when the server cannot be reached instead of silently hiding the demo buttons. 91 unit/API + 8 e2e pass; typecheck, lint clean.
 - 2026-12-13: Made `.env.vercel` (gitignored) for Vercel's Import .env: DATABASE_URL on transaction pooler 6543 (connection tested), new SESSION_SECRET and CRON_SECRET, Supabase URL/key, DEMO_MODE=true. User imported it; pages loaded but every /api call failed with FUNCTION_INVOCATION_FAILED, so no demo buttons. Cause: esbuild inlined client.ts's dynamic `import('./pglite.js')` and hoisted `@electric-sql/pglite` imports (marked external) to the top of the bundle; Vercel's function folder has no node_modules, so it crashed on load (the earlier local simulation found node_modules up the tree). Fix: build plugin swaps `./pglite.js` for a stub. Verified by running the bundle alone in an empty folder against Supabase: health 200, /api/auth/options lists demo accounts. ESLint now ignores `.vercel/`. 91 unit/API pass; typecheck, lint clean.
 - 2026-12-12 (6): Vercel showed 404 (output was in dist/web) and the app's server design (Socket.IO, timers, disk) cannot run on Vercel. User: Vercel only, no other host (saved to memory, D-15). Rebuilt for Vercel: Build Output API via `npm run vercel-build` (vercel.json): static web app, API bundled by esbuild into one function (`server/vercel.ts`, bom1), SPA routing, helmet headers on pages, daily cron. Socket.IO replaced by Supabase Realtime broadcast with HMAC channel names from `GET /api/live`; 3 s polling fallback. Backups stored in a new `backups` table (migration 0001, applied to Supabase by `db:migrate`), `/api/cron/backup` with CRON_SECRET, `db:restore -- latest`. Migrations run at build. Checks: 91 unit/API + 8 e2e pass; local Vercel simulation of the bundled function on the transaction pooler (cold start 227 ms, SPA routes, login, roles, order, Realtime message received); Chrome with Realtime: new order on the waiter screen in 0.7 s, no CSP blocks. Demo data reset afterwards.

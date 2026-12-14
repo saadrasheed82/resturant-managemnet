@@ -5,7 +5,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { testApp, testDb } from './test/helpers.js';
 import { Phone, size, Staff, tableToken } from './test/flow.js';
-import { backupNow, backupToDb, KEEP_BACKUPS, restoreFile, restoreLatest } from './db/backup.js';
+import {
+  backupNow,
+  backupToDb,
+  exportData,
+  importData,
+  KEEP_BACKUPS,
+  restoreFile,
+  restoreLatest,
+} from './db/backup.js';
 import { eq } from 'drizzle-orm';
 import { auditLog, backups, orders, staff, stations } from './db/schema.js';
 import { Channels, supabaseNotifier, type ChangeScope, type Notifier } from './realtime.js';
@@ -36,11 +44,11 @@ describe('live updates (NFR-7, D-15)', () => {
     const phone = await Phone.join(app, await tableToken(db));
     await phone.order([{ sizeId: await size(db, 'Sweet Lassi'), qty: 1 }]);
     expect(heard).toEqual([['changed', 'orders', 1]]);
-    const cashier = await Staff.as(app, 'cashier');
-    const [kheer] = (await cashier.get('/api/staff/menu'))
+    const counter = await Staff.as(app, 'counter');
+    const [kheer] = (await counter.get('/api/staff/menu'))
       .json()
       .items.filter((i: { name: string }) => i.name === 'Kheer');
-    await cashier.post(`/api/menu-items/${kheer.id}/sold-out`, { soldOut: true });
+    await counter.post(`/api/menu-items/${kheer.id}/sold-out`, { soldOut: true });
     expect(heard.at(-1)).toEqual(['everyone', 'menu', undefined]);
   });
 
@@ -48,8 +56,8 @@ describe('live updates (NFR-7, D-15)', () => {
     const { app, db } = await testApp(SUPABASE);
     cleanups.push(() => app.close());
     const ch = new Channels('test-secret-1234567890');
-    const waiter = await Staff.as(app, 'waiter');
-    const staffCfg = (await waiter.get('/api/live')).json();
+    const counter = await Staff.as(app, 'counter');
+    const staffCfg = (await counter.get('/api/live')).json();
     expect(staffCfg.realtime).toEqual({
       ...{ url: SUPABASE.SUPABASE_URL, key: SUPABASE.SUPABASE_ANON_KEY },
       channels: [ch.staff, ch.all],
@@ -69,8 +77,8 @@ describe('live updates (NFR-7, D-15)', () => {
   it('without Supabase settings, live updates are off and screens poll', async () => {
     const { app } = await testApp();
     cleanups.push(() => app.close());
-    const waiter = await Staff.as(app, 'waiter');
-    expect((await waiter.get('/api/live')).json()).toEqual({ realtime: null });
+    const counter = await Staff.as(app, 'counter');
+    expect((await counter.get('/api/live')).json()).toEqual({ realtime: null });
   });
 
   it('the Supabase notifier posts a broadcast and never throws', async () => {
@@ -116,15 +124,15 @@ describe('backup and restore (NFR-9)', () => {
     // Some activity, so the backup holds timestamps, JSON audit details and a closed visit.
     const phone = await Phone.join(app, await tableToken(db));
     await phone.order([{ sizeId: await size(db, 'Sweet Lassi'), qty: 1 }]);
-    const waiter = await Staff.as(app, 'waiter');
+    const counter = await Staff.as(app, 'counter');
     const [order] = await db.select().from(orders);
-    await waiter.post(`/api/orders/${order!.id}/confirm`);
+    await counter.post(`/api/orders/${order!.id}/confirm`);
     const file = await backupNow(db, dir);
 
     const copy = await testDb(false);
     cleanups.push(() => copy.$close());
     await restoreFile(copy, file);
-    expect(await copy.select().from(staff)).toHaveLength(7);
+    expect(await copy.select().from(staff)).toHaveLength(6);
     const [log] = await copy.select().from(auditLog);
     expect(log).toMatchObject({ action: 'order.confirm', details: { tableId: 1 } });
     expect(log!.at).toBeInstanceOf(Date);
@@ -141,8 +149,22 @@ describe('backup and restore (NFR-9)', () => {
     expect(await db.select({ id: backups.id }).from(backups)).toHaveLength(KEEP_BACKUPS);
     await db.delete(staff).where(eq(staff.username, 'drinks'));
     await restoreLatest(db);
-    expect(await db.select().from(staff)).toHaveLength(7);
+    expect(await db.select().from(staff)).toHaveLength(6);
     expect(await db.select({ id: backups.id }).from(backups)).toHaveLength(KEEP_BACKUPS); // backups survive a restore
+  });
+
+  it('an older backup with Waiter and Cashier accounts restores them as Counter (D-16)', async () => {
+    const db = await testDb();
+    cleanups.push(() => db.$close());
+    const data = await exportData(db);
+    const people = data.tables.staff as { id: number; username: string; role: string }[];
+    const counter = people.find((p) => p.username === 'counter')!;
+    people.push({ ...counter, id: 99, username: 'waiter', role: 'WAITER' });
+    counter.role = 'CASHIER';
+    await importData(db, data);
+    const roles = (await db.select().from(staff)).map((p) => [p.username, p.role]);
+    expect(roles).toContainEqual(['counter', 'COUNTER']);
+    expect(roles).toContainEqual(['waiter', 'COUNTER']);
   });
 
   it('the cron backup endpoint needs the cron secret', async () => {

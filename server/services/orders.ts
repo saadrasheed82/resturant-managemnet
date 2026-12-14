@@ -97,7 +97,7 @@ export async function placeCustomerOrder(
   });
 }
 
-/** A waiter (or cashier/admin) orders for a table: confirmed at once and logged (FR-23). */
+/** The counter (or admin) orders for a table: confirmed at once and logged (FR-23). */
 export async function placeStaffOrder(
   db: Db,
   user: StaffUser,
@@ -214,7 +214,9 @@ export async function cancelOwnOrder(
     if (order.deviceId !== device.id) throw forbidden('You can only cancel orders from this phone.');
     if (sessionStatus !== 'OPEN') throw conflict('This visit has ended.');
     if (order.status !== 'PENDING') {
-      throw conflict('This order is already with the kitchen and cannot be cancelled. Please ask a waiter.');
+      throw conflict(
+        'This order is already with the kitchen and cannot be cancelled. Please ask at the counter.',
+      );
     }
     const now = new Date();
     await tx.update(orders).set({ status: 'CANCELLED' }).where(eq(orders.id, orderId));
@@ -266,7 +268,7 @@ export async function advanceStationItem(
   });
 }
 
-/** A waiter marks a ready item served (FR-21). */
+/** The counter marks a ready item served (FR-21). */
 export async function serveItem(db: Db, itemId: number): Promise<{ tableId: number }> {
   return db.transaction(async (tx) => {
     const { item, tableId } = await loadItem(tx, itemId);
@@ -281,7 +283,7 @@ export async function serveItem(db: Db, itemId: number): Promise<{ tableId: numb
 
 const CANCELLABLE: ItemStatus[] = ['NEW', 'PREPARING', 'READY'];
 
-/** Cashier/admin cancels a confirmed item with a reason (FR-41). */
+/** Counter/admin cancels a confirmed item with a reason (FR-41). */
 export async function cancelItem(
   db: Db,
   user: StaffUser,

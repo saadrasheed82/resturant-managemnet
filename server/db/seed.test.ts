@@ -36,7 +36,7 @@ describe('demo seed (FR-70, FR-71)', async () => {
 
     // One account per role; station accounts are tied to a station.
     const staff = await db.select().from(t.staff).orderBy(t.staff.id);
-    for (const role of ['ADMIN', 'CASHIER', 'WAITER', 'STATION'] as const) {
+    for (const role of ['ADMIN', 'COUNTER', 'STATION'] as const) {
       expect(staff.some((s) => s.role === role)).toBe(true);
     }
     for (const s of staff.filter((s) => s.role === 'STATION')) expect(s.stationId).not.toBeNull();

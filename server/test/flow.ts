@@ -1,4 +1,4 @@
-// Helpers for API tests that drive the customer → waiter → station → cashier flow.
+// Helpers for API tests that drive the customer → counter → station → counter flow.
 import { asc, eq } from 'drizzle-orm';
 import type { Db } from '../db/client.js';
 import { diningTables, itemSizes, menuItems } from '../db/schema.js';

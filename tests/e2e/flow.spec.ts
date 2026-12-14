@@ -25,7 +25,7 @@ async function tableToken(browser: Browser, label: string): Promise<string> {
   return tables.find((t) => t.label === label)!.qrToken;
 }
 
-test('a table orders, the kitchen cooks, the waiter serves and the cashier takes payment', async ({
+test('a table orders, the counter confirms, the kitchen cooks, the counter serves and takes payment', async ({
   browser,
 }) => {
   test.setTimeout(120_000);
@@ -53,11 +53,11 @@ test('a table orders, the kitchen cooks, the waiter serves and the cashier takes
   // 2 × 650 + 1500
   await expect(phone.getByTestId('cart-total')).toHaveText('Rs 2,800');
   await phone.getByRole('button', { name: /Place order/ }).click();
-  await expect(phone.getByText('Waiting for a waiter to confirm')).toBeVisible();
+  await expect(phone.getByText('Waiting for the counter to confirm')).toBeVisible();
 
-  // Waiter confirms the new phone's first order
-  const waiter = await staffPage(browser, /Waiter/);
-  const pending = waiter.getByRole('region', { name: 'Pending order table T3' });
+  // The counter confirms the new phone's first order
+  const counter = await staffPage(browser, /Counter/);
+  const pending = counter.getByRole('region', { name: 'Pending order table T3' });
   await expect(pending).toContainText('Chicken Tikka');
   await pending.getByRole('button', { name: 'Confirm' }).click();
   await expect(pending).toHaveCount(0);
@@ -80,14 +80,14 @@ test('a table orders, the kitchen cooks, the waiter serves and the cashier takes
   await pz.getByRole('button', { name: 'Start preparing' }).click();
   await pz.getByRole('button', { name: 'Ready ✓' }).click();
 
-  // Waiter serves both
-  await waiter.getByRole('tab', { name: /Ready to serve/ }).click();
-  const ready = waiter.getByRole('region', { name: 'Ready for table T3' });
+  // The counter serves both
+  await counter.getByRole('tab', { name: /Ready to serve/ }).click();
+  const ready = counter.getByRole('region', { name: 'Ready for table T3' });
   await expect(ready.getByRole('button', { name: 'Served' })).toHaveCount(2);
   await ready.getByRole('button', { name: 'Served' }).first().click();
   await expect(ready.getByRole('button', { name: 'Served' })).toHaveCount(1);
   await ready.getByRole('button', { name: 'Served' }).click();
-  await expect(waiter.getByText('Nothing ready to serve.')).toBeVisible();
+  await expect(counter.getByText('Nothing ready to serve.')).toBeVisible();
 
   // The phone is trusted now: its next order goes straight to the kitchen
   await phone.getByRole('button', { name: /Menu/ }).click();
@@ -99,7 +99,7 @@ test('a table orders, the kitchen cooks, the waiter serves and the cashier takes
   const marg = drinks.getByRole('article', { name: 'Mint Margarita for table T3' });
   await marg.getByRole('button', { name: 'Start preparing' }).click();
   await marg.getByRole('button', { name: 'Ready ✓' }).click();
-  await waiter
+  await counter
     .getByRole('region', { name: 'Ready for table T3' })
     .getByRole('button', { name: 'Served' })
     .click();
@@ -110,21 +110,21 @@ test('a table orders, the kitchen cooks, the waiter serves and the cashier takes
   await phone.getByRole('button', { name: 'Bill', exact: true }).click();
   await expect(phone.getByTestId('bill-total')).toHaveText('Rs 3,250');
 
-  // Cashier sees the request, gives 10% off, takes cash
-  const cashier = await staffPage(browser, /Cashier/);
-  const t3 = cashier.getByRole('button', { name: 'Table T3 bill' });
+  // The counter sees the request, gives 10% off, takes cash
+  await counter.getByRole('tab', { name: /Tables & bills/ }).click();
+  const t3 = counter.getByRole('button', { name: 'Table T3 bill' });
   await expect(t3).toContainText('Bill requested');
   await t3.click();
-  await expect(cashier.getByTestId('cashier-total')).toHaveText('Rs 3,250');
-  await cashier.getByRole('button', { name: 'Bill discount' }).click();
-  await cashier.getByLabel('Percent off').fill('10');
-  await cashier.getByLabel('Reason').fill('Regular customer');
-  await cashier.getByRole('button', { name: 'Apply discount' }).click();
-  await expect(cashier.getByTestId('cashier-total')).toHaveText('Rs 2,925');
+  await expect(counter.getByTestId('counter-total')).toHaveText('Rs 3,250');
+  await counter.getByRole('button', { name: 'Bill discount' }).click();
+  await counter.getByLabel('Percent off').fill('10');
+  await counter.getByLabel('Reason').fill('Regular customer');
+  await counter.getByRole('button', { name: 'Apply discount' }).click();
+  await expect(counter.getByTestId('counter-total')).toHaveText('Rs 2,925');
   await expect(phone.getByTestId('bill-total')).toHaveText('Rs 2,925');
-  await cashier.getByRole('button', { name: 'Paid · Cash' }).click();
-  await cashier.getByRole('button', { name: 'Mark paid' }).click();
-  await expect(cashier.getByRole('status')).toContainText('Bill #');
+  await counter.getByRole('button', { name: 'Paid · Cash' }).click();
+  await counter.getByRole('button', { name: 'Mark paid' }).click();
+  await expect(counter.getByRole('status')).toContainText('Bill #');
 
   // Phone shows thanks, feedback and the Google link; the old key can no longer order
   await expect(phone.getByText('Thank you for dining with us!')).toBeVisible();
@@ -146,7 +146,7 @@ test('an invalid table code shows a clear message', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'This code is not valid' })).toBeVisible();
 });
 
-test('waiter rejects an order and the customer sees the reason; customer can cancel before confirmation', async ({
+test('the counter rejects an order and the customer sees the reason; customer can cancel before confirmation', async ({
   browser,
 }) => {
   const token = await tableToken(browser, 'T5');
@@ -155,15 +155,15 @@ test('waiter rejects an order and the customer sees the reason; customer can can
   await phone.getByRole('button', { name: 'Add Mint Margarita' }).click();
   await phone.getByRole('button', { name: /Cart/ }).click();
   await phone.getByRole('button', { name: /Place order/ }).click();
-  await expect(phone.getByText('Waiting for a waiter to confirm')).toBeVisible();
+  await expect(phone.getByText('Waiting for the counter to confirm')).toBeVisible();
 
-  const waiter = await staffPage(browser, /Waiter/);
-  await waiter
+  const counter = await staffPage(browser, /Counter/);
+  await counter
     .getByRole('region', { name: 'Pending order table T5' })
     .getByRole('button', { name: 'Reject' })
     .click();
-  await waiter.getByLabel('Reason').fill('Prank order');
-  await waiter.getByRole('button', { name: 'Reject order' }).click();
+  await counter.getByLabel('Reason').fill('Prank order');
+  await counter.getByRole('button', { name: 'Reject order' }).click();
   await expect(phone.getByText('Reason: Prank order')).toBeVisible();
 
   // Next order: the customer cancels it themselves

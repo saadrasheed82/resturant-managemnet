@@ -220,8 +220,7 @@ const MENU: { category: string; items: ItemSeed[] }[] = [
 
 const STAFF: { name: string; username: string; role: Role; station?: (typeof STATIONS)[number] }[] = [
   { name: 'Admin', username: 'admin', role: 'ADMIN' },
-  { name: 'Cashier', username: 'cashier', role: 'CASHIER' },
-  { name: 'Waiter', username: 'waiter', role: 'WAITER' },
+  { name: 'Counter', username: 'counter', role: 'COUNTER' },
   { name: 'Grill', username: 'grill', role: 'STATION', station: 'Grill / BBQ' },
   { name: 'Karahi', username: 'karahi', role: 'STATION', station: 'Karahi & Handi' },
   { name: 'Pizza', username: 'pizza', role: 'STATION', station: 'Pizza' },

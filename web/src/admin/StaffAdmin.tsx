@@ -8,8 +8,7 @@ import type { AdminMenuView, AdminStaffView } from '../../../shared/views';
 
 const ROLE_LABEL: Record<Role, string> = {
   ADMIN: 'Admin',
-  CASHIER: 'Cashier',
-  WAITER: 'Waiter',
+  COUNTER: 'Counter',
   STATION: 'Station',
 };
 
@@ -91,7 +90,7 @@ function StaffDialog({
   const [name, setName] = useState(person?.name ?? '');
   const [username, setUsername] = useState(person?.username ?? '');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<Role>(person?.role ?? 'WAITER');
+  const [role, setRole] = useState<Role>(person?.role ?? 'COUNTER');
   const [stationId, setStationId] = useState<number | null>(person?.stationId ?? stations[0]?.id ?? null);
   const [active, setActive] = useState(person?.active ?? true);
   const act = useAction();
